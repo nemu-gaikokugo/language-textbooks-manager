@@ -1,0 +1,537 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+        font-family: sans-serif;
+        color: var(--text-color, #333);
+    }
+
+    .reader-pair {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 1.5rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .reader-sentence-pair {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 1.5rem;
+        padding: 0.2rem 0;
+    }
+
+    .reader-sentence {
+        min-width: 0;
+        line-height: 1.8;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        user-select: text;
+        color: #ffffff;
+    }
+
+    /* 段落間の区切り */
+    .reader-paragraph-space {
+        height: 2.5rem;
+        margin: 0.5rem 0;
+        border-top: 1px solid rgba(128, 128, 128, 0.3);
+    }
+
+    .reader-column {
+        min-width: 0;
+    }
+
+    .reader-label {
+        font-weight: bold;
+        margin-bottom: 0.5rem;
+    }
+
+    .reader-text {
+        line-height: 1.8;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        user-select: text;
+        color: #ffffff;
+    }
+
+    .reader-text::selection {
+        background: #b8d9ff;
+    }
+
+    .reader-paragraph-space {
+        height: 1.5rem;
+    }
+
+    .selection-area {
+        border-top: 1px solid var(--border-color, #ddd);
+        padding-top: 1rem;
+        margin-top: 1rem;
+    }
+
+    .selection-title {
+        font-weight: bold;
+        margin-bottom: 0.5rem;
+    }
+
+    .selected-word {
+        min-height: 1.5rem;
+        padding: 0.5rem;
+        background: var(--secondary-background-color, #f0f2f6);
+        border-radius: 5px;
+        overflow-wrap: anywhere;
+        margin-bottom: 0.75rem;
+    }
+
+    button {
+        border: none;
+        border-radius: 6px;
+        padding: 0.5rem 1rem;
+        background: #ff4b4b;
+        color: white;
+        cursor: pointer;
+        font-size: 14px;
+    }
+
+    button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    .vocab-highlight {
+        background-color: #484640;
+        color: #f0ede6;
+        border-radius: 3px;
+        padding: 1px 2px;
+    }
+
+    .reader-title {
+        font-size: 1.4rem;
+        font-weight: bold;
+        margin-bottom: 1rem;
+        color: #ffffff;
+    }
+
+    .reader-title-translation {
+        color: #ffffff;
+        line-height: 1.8;
+        margin-top: -0.75rem;
+        margin-bottom: 1.5rem;
+    }
+
+    @media (max-width: 768px) {
+        .reader-pair {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.75rem;
+        }
+    }
+
+    @media (max-width: 768px) {
+        .reader-sentence-pair {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.25rem;
+            padding: 0.5rem 0;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+<div id="reader"></div>
+
+<script>
+    let selectedText = "";
+    let renderArgs = {};
+
+    function sendMessage(type, data = {}) {
+        window.parent.postMessage({
+            isStreamlitMessage: true,
+            type: type,
+            ...data
+        }, "*");
+    }
+
+    function setFrameHeight() {
+        sendMessage("streamlit:setFrameHeight", {
+            height: document.body.scrollHeight + 10
+        });
+    }
+
+    function createElement(tag, className, text) {
+        const element = document.createElement(tag);
+
+        if (className) {
+            element.className = className;
+        }
+
+        if (text !== undefined) {
+            element.textContent = text;
+        }
+
+        return element;
+    }
+
+    // 未知語を追加する共通処理
+    function submitSelectedWord() {
+
+        const word = selectedText.trim();
+
+        if (!word) return;
+
+        // 追加直後にフロントエンド側で仮ハイライト
+        const currentWords = renderArgs.highlight_words || [];
+
+        if (!currentWords.includes(word)) {
+            renderArgs = {
+                ...renderArgs,
+                highlight_words: [...currentWords, word]
+            };
+
+            render(renderArgs);
+        }
+
+        // Python側に単語を送信
+        sendMessage("streamlit:setComponentValue", {
+            value: {
+                text: word,
+                nonce: Date.now().toString() + "-" +
+                    Math.random().toString(36).slice(2)
+            },
+            dataType: "json"
+        });
+    }
+    
+    function render(args) {
+        renderArgs = args;
+        selectedText = "";
+
+        const root = document.getElementById("reader");
+        root.replaceChildren();
+
+        const originals = args.paragraphs || [];
+        const translations = args.translations || [];
+        const showTranslation = args.show_translation;
+
+        // タイトル
+        const titleElement = createElement("div", "reader-title");
+
+        highlightText(
+            titleElement,
+            args.title || "",
+            args.highlight_words || []
+        );
+
+        root.appendChild(titleElement);
+
+        // タイトルの日本語訳
+        if (args.show_translation && args.title_translation) {
+
+            const titleTranslationElement = createElement(
+                "div",
+                "reader-title-translation",
+                args.title_translation
+            );
+
+            root.appendChild(titleTranslationElement);
+        }
+
+        const paragraphCount = showTranslation
+            ? Math.max(originals.length, translations.length)
+            : originals.length;
+
+        for (let p = 0; p < paragraphCount; p++) {
+
+            const originalParagraph = originals[p] || "";
+            const translatedParagraph = translations[p] || "";
+
+            // 一文ごとに分割
+            const originalSentences = originalParagraph
+                ? originalParagraph.split(/\r?\n/)
+                : [];
+
+            const translatedSentences = translatedParagraph
+                ? translatedParagraph.split(/\r?\n/)
+                : [];
+
+            const sentenceCount = showTranslation
+                ? Math.max(
+                    originalSentences.length,
+                    translatedSentences.length
+                )
+                : originalSentences.length;
+
+            for (let s = 0; s < sentenceCount; s++) {
+
+                const pair = createElement(
+                    "div",
+                    "reader-sentence-pair"
+                );
+
+                // 原文
+                const originalColumn = createElement(
+                    "div",
+                    "reader-column original-column"
+                );
+
+                if (p === 0 && s === 0) {
+                    originalColumn.appendChild(
+                        createElement("div", "reader-label", "原文")
+                    );
+                }
+
+                const originalText = createElement(
+                    "div",
+                    "reader-sentence"
+                );
+
+                if (originalSentences[s] !== undefined) {
+                    highlightText(
+                        originalText,
+                        originalSentences[s],
+                        args.highlight_words || []
+                    );
+                }
+
+                originalColumn.appendChild(originalText);
+                pair.appendChild(originalColumn);
+
+                // 日本語訳
+                if (showTranslation) {
+
+                    const translationColumn = createElement(
+                        "div",
+                        "reader-column translation-column"
+                    );
+
+                    if (p === 0 && s === 0) {
+                        translationColumn.appendChild(
+                            createElement("div", "reader-label", "日本語訳")
+                        );
+                    }
+
+                    const translationText = createElement(
+                        "div",
+                        "reader-sentence"
+                    );
+
+                    if (translatedSentences[s] !== undefined) {
+                        translationText.textContent =
+                            translatedSentences[s];
+                    }
+
+                    translationColumn.appendChild(translationText);
+                    pair.appendChild(translationColumn);
+                }
+
+                root.appendChild(pair);
+            }
+
+            // 段落間の余白
+            if (p < paragraphCount - 1) {
+                const spacer = createElement(
+                    "div",
+                    "reader-paragraph-space"
+                );
+
+                root.appendChild(spacer);
+            }
+        }
+
+        // 未知語登録エリア
+        const selectionArea = createElement("div", "selection-area");
+
+        selectionArea.appendChild(
+            createElement("div", "selection-title", "未知語の登録")
+        );
+
+        const selectedDisplay = createElement(
+            "div",
+            "selected-word",
+            "原文から単語を選択してください"
+        );
+
+        selectedDisplay.id = "selected-word";
+        selectionArea.appendChild(selectedDisplay);
+
+        const button = createElement(
+            "button",
+            "",
+            "＋ 未知語に追加"
+        );
+
+        button.disabled = true;
+        button.id = "add-word-button";
+
+        // 追加ボタン
+        button.addEventListener("click", submitSelectedWord);
+
+        selectionArea.appendChild(button);
+        root.appendChild(selectionArea);
+
+        setFrameHeight();
+    }
+
+    // 文字列選択
+    document.addEventListener("mouseup", () => {
+
+        const selection = window.getSelection();
+
+        if (!selection) return;
+
+        const text = selection.toString().trim();
+
+        if (!text) return;
+
+        const anchor = selection.anchorNode;
+
+        if (!anchor) return;
+
+        const parent = anchor.nodeType === Node.TEXT_NODE
+            ? anchor.parentElement
+            : anchor;
+
+        if (!parent) return;
+
+        // タイトルまたは原文だけを許可
+        const titleElement = parent.closest(".reader-title");
+        const originalColumn = parent.closest(".original-column");
+
+        if (!titleElement && !originalColumn) return;
+
+        selectedText = text;
+
+        const display = document.getElementById("selected-word");
+        const button = document.getElementById("add-word-button");
+
+        if (display && button) {
+            display.textContent = selectedText;
+            button.disabled = false;
+        }
+    });
+
+    // Ctrl + Enter で未知語を追加
+    document.addEventListener("keydown", (event) => {
+
+        if (event.ctrlKey && event.key === "Enter") {
+
+            if (!selectedText.trim()) return;
+
+            event.preventDefault();
+
+            submitSelectedWord();
+        }
+    });
+
+    // ハイライト処理
+    function highlightText(element, text, words) {
+
+        element.textContent = "";
+
+        // display_formごとにグループ化
+        const wordGroups = words
+            .map(word =>
+                String(word)
+                    .split("|")
+                    .map(part => part.trim())
+                    .filter(part => part.length > 0)
+            )
+            .filter(group => group.length > 0);
+
+        // すべての構成要素が同じ文章内に存在するか判定
+        function containsPart(sentence, word) {
+            const escaped = word.replace(
+                /[.*+?^${}()|[\]\\]/g,
+                "\\$&"
+            );
+
+            const pattern = new RegExp(
+                `(?<![\\p{L}\\p{M}\\p{N}_])${escaped}(?![\\p{L}\\p{M}\\p{N}_])`,
+                "iu"
+            );
+
+            return pattern.test(sentence);
+        }
+
+        // 条件を満たしたグループだけ展開する
+        const activeWords = wordGroups
+            .filter(group =>
+                group.every(part => containsPart(text, part))
+            )
+            .flat();
+
+        // 長い語句から優先してハイライト
+        const sortedWords = [...new Set(activeWords)]
+            .sort((a, b) => b.length - a.length);
+
+        if (sortedWords.length === 0) {
+            element.textContent = text;
+            return;
+        }
+
+        const escapedWords = sortedWords.map(word =>
+            word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        );
+
+        const pattern = new RegExp(
+            `(?<![\\p{L}\\p{M}\\p{N}_])(?:${escapedWords.join("|")})(?![\\p{L}\\p{M}\\p{N}_])`,
+            "giu"
+        );
+
+        let lastIndex = 0;
+        let match;
+
+        while ((match = pattern.exec(text)) !== null) {
+
+            // ハイライト前の通常テキスト
+            if (match.index > lastIndex) {
+                element.appendChild(
+                    document.createTextNode(
+                        text.slice(lastIndex, match.index)
+                    )
+                );
+            }
+
+            // 登録済み単語
+            const mark = document.createElement("span");
+            mark.className = "vocab-highlight";
+            mark.textContent = match[0];
+
+            element.appendChild(mark);
+
+            lastIndex = pattern.lastIndex;
+        }
+
+        // 最後の単語より後ろのテキスト
+        if (lastIndex < text.length) {
+            element.appendChild(
+                document.createTextNode(text.slice(lastIndex))
+            );
+        }
+    }
+
+
+    // Streamlitとの通信
+    window.addEventListener("message", (event) => {
+
+        if (event.data.type === "streamlit:render") {
+            render(event.data.args);
+        }
+    });
+
+    sendMessage("streamlit:componentReady", {
+        apiVersion: 1
+    });
+
+    sendMessage("streamlit:setFrameHeight", {
+        height: 100
+    });
+
+</script>
+
+</body>
+</html>
