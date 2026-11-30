@@ -2,7 +2,8 @@
 
 ## 変更内容
 
-- `vocabulary_meanings` を追加し、語義を `vocabulary` に紐付けて管理します。
+- `vocabulary` は言語・見出し語・読みを管理します。
+- `vocabulary_meanings` は単語ごとの意味・品詞を管理します。
 - `passage_vocabulary` は文章中の出現情報を管理し、`vocabulary_meaning_id` で語義を参照します。
 - `anki_notes` を追加し、語義ごとに固定の `note_id` を保持します。
 - Anki CSVの先頭列に `NoteID` を追加します。
@@ -12,16 +13,24 @@
 
 1. アプリを終了します。
 2. プロジェクトのソースファイルを、このパッチに含まれるファイルで置き換えます。
-3. プロジェクトルートで次を実行します。
+3. まだ語義分離の移行をしていないDBでは、先に次を実行します。
 
    ```bash
    python scripts/migrate_vocabulary_meanings.py
    ```
 
-4. スクリプトは `database/reading.db` のバックアップを自動作成してから移行します。
-5. 移行が完了したらアプリを起動します。
+4. 続けて品詞の移行を実行します。
 
-移行スクリプトは、旧 `passage_vocabulary.meaning` の内容を `vocabulary_meanings` に移し、旧カラムを削除します。空欄の意味は語義レコードを作らず、`vocabulary_meaning_id` はNULLのままにします。
+   ```bash
+   python scripts/migrate_vocabulary_part_of_speech.py
+   ```
+
+5. それぞれのスクリプトは `database/reading.db` のバックアップを自動作成してから移行します。
+6. 2つの移行が完了したらアプリを起動します。
+
+最初の移行スクリプトは、旧 `passage_vocabulary.meaning` を `vocabulary_meanings` に移し、旧カラムを削除します。2つ目の移行スクリプトは、旧 `vocabulary.part_of_speech` の値を該当するすべての語義へ引き継いだうえで、`vocabulary` テーブルを再構築して品詞カラムを削除します。新しい `vocabulary` の一意制約は `UNIQUE(language_code, word)`、`vocabulary_meanings` の一意制約は `UNIQUE(vocabulary_id, meaning, part_of_speech)` です。同じ訳語でも品詞が異なる語義は別々に保持できます。
+
+同じ言語・見出し語で複数の `vocabulary` レコードが存在する場合、2つ目のスクリプトは安全のため自動統合せず中止します。その場合はバックアップを保持したまま、重複データの整理が必要です。
 
 ## Anki側の設定
 

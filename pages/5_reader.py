@@ -67,10 +67,9 @@ def add_unknown_word(passage_id, language_code, word):
             INSERT INTO vocabulary (
                 language_code,
                 word,
-                reading,
-                part_of_speech
+                reading
             )
-            VALUES (?, ?, NULL, '')
+            VALUES (?, ?, NULL)
         """, (language_code, word))
 
         # 登録した単語のIDを取得
@@ -387,8 +386,9 @@ vocabulary = fetch_all("""
         pv.id AS passage_vocabulary_id,
         v.word,
         v.reading,
-        v.part_of_speech,
+        vm.part_of_speech,
         pv.display_form,
+        vm.id AS vocabulary_meaning_id,
         vm.meaning,
         pv.note
     FROM passage_vocabulary pv
@@ -483,21 +483,55 @@ else:
                                 UPDATE vocabulary
                                 SET
                                     word = ?,
-                                    reading = ?,
-                                    part_of_speech = ?
+                                    reading = ?
                                 WHERE id = ?
                             """, (
                                 new_word.strip(),
                                 new_reading.strip(),
-                                new_part_of_speech.strip(),
                                 word["vocabulary_id"]
                             ))
 
-                            # 語義を取得・作成し、この文章の出現情報から参照する
-                            meaning_id = get_or_create_vocabulary_meaning(
-                                word["vocabulary_id"],
-                                new_meaning
-                            )
+                            # 意味が同じなら既存語義の品詞を更新し、NoteIDを維持する。
+                            # 同じ意味・品詞の語義が既にある場合はそちらを再利用する。
+                            meaning_id = None
+                            if (
+                                word["vocabulary_meaning_id"] is not None
+                                and new_meaning.strip() == (word["meaning"] or "").strip()
+                            ):
+                                duplicate_meaning = fetch_one("""
+                                    SELECT id
+                                    FROM vocabulary_meanings
+                                    WHERE vocabulary_id = ?
+                                      AND meaning = ?
+                                      AND part_of_speech = ?
+                                      AND id <> ?
+                                    LIMIT 1
+                                """, (
+                                    word["vocabulary_id"],
+                                    new_meaning.strip(),
+                                    new_part_of_speech.strip(),
+                                    word["vocabulary_meaning_id"]
+                                ))
+
+                                if duplicate_meaning:
+                                    meaning_id = duplicate_meaning["id"]
+                                else:
+                                    execute("""
+                                        UPDATE vocabulary_meanings
+                                        SET part_of_speech = ?
+                                        WHERE id = ?
+                                    """, (
+                                        new_part_of_speech.strip(),
+                                        word["vocabulary_meaning_id"]
+                                    ))
+                                    meaning_id = word["vocabulary_meaning_id"]
+
+                            if meaning_id is None:
+                                meaning_id = get_or_create_vocabulary_meaning(
+                                    word["vocabulary_id"],
+                                    new_meaning,
+                                    new_part_of_speech
+                                )
 
                             execute("""
                                 UPDATE passage_vocabulary

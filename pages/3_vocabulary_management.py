@@ -111,7 +111,7 @@ linked_words = fetch_all("""
         v.id AS vocabulary_id,
         v.word,
         v.reading,
-        v.part_of_speech
+        vm.part_of_speech
     FROM passage_vocabulary pv
     JOIN vocabulary v
         ON pv.vocabulary_id = v.id
@@ -198,6 +198,11 @@ with tab1:
 
             meaning = st.text_input("この文章での意味")
 
+            part_of_speech = st.text_input(
+                "品詞",
+                placeholder="動詞、名詞、形容詞など"
+            )
+
             note = st.text_area("補足")
 
             sort_order = st.number_input(
@@ -214,7 +219,8 @@ with tab1:
 
                     meaning_id = get_or_create_vocabulary_meaning(
                         selected_word_id,
-                        meaning
+                        meaning,
+                        part_of_speech
                     )
 
                     execute("""
@@ -292,11 +298,9 @@ with tab2:
                         FROM vocabulary
                         WHERE language_code = ?
                         AND word = ?
-                        AND part_of_speech = ?
                     """, (
                         language_code,
-                        new_word.strip(),
-                        new_pos.strip()
+                        new_word.strip()
                     ))
 
                     if existing:
@@ -323,21 +327,20 @@ with tab2:
                             INSERT INTO vocabulary (
                                 language_code,
                                 word,
-                                reading,
-                                part_of_speech
+                                reading
                             )
-                            VALUES (?, ?, ?, ?)
+                            VALUES (?, ?, ?)
                         """, (
                             language_code,
                             new_word.strip(),
-                            new_reading.strip(),
-                            new_pos.strip()
+                            new_reading.strip()
                         ))
 
                     # 語義を単語マスターに紐付け、文章側から参照する
                     meaning_id = get_or_create_vocabulary_meaning(
                         vocabulary_id,
-                        meaning
+                        meaning,
+                        new_pos
                     )
 
                     execute("""

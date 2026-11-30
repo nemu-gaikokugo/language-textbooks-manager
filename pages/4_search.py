@@ -182,7 +182,7 @@ if search_button:
                     pv.note,
                     v.word,
                     v.reading,
-                    v.part_of_speech,
+                    vm.part_of_speech,
                     p.id AS passage_id,
                     p.passage_number,
                     p.title AS passage_title,

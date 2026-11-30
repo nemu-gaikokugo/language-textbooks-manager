@@ -102,8 +102,7 @@ def init_db():
                 language_code TEXT NOT NULL,
                 word TEXT NOT NULL,
                 reading TEXT,
-                part_of_speech TEXT NOT NULL DEFAULT '',
-                UNIQUE (language_code, word, part_of_speech)
+                UNIQUE (language_code, word)
             )
         """)
 
@@ -113,9 +112,10 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 vocabulary_id INTEGER NOT NULL,
                 meaning TEXT NOT NULL,
+                part_of_speech TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (vocabulary_id) REFERENCES vocabulary(id) ON DELETE CASCADE,
-                UNIQUE (vocabulary_id, meaning)
+                UNIQUE (vocabulary_id, meaning, part_of_speech)
             )
         """)
 
@@ -155,10 +155,21 @@ def init_db():
         }
 
         # 旧DBの場合は、移行スクリプトを先に実行するよう案内する。
-        if "meaning" in pv_columns or "vocabulary_meaning_id" not in pv_columns:
+        vocabulary_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(vocabulary)").fetchall()
+        }
+        meaning_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(vocabulary_meanings)").fetchall()
+        }
+        if (
+            "meaning" in pv_columns
+            or "vocabulary_meaning_id" not in pv_columns
+            or "part_of_speech" in vocabulary_columns
+            or "part_of_speech" not in meaning_columns
+        ):
             raise RuntimeError(
-                "旧データベース形式です。アプリを起動する前に "
-                "python scripts/migrate_vocabulary_meanings.py を実行してください。"
+                "データベースのスキーマ移行が必要です。アプリを起動する前に "
+                "python scripts/migrate_vocabulary_part_of_speech.py を実行してください。"
             )
 
         # インデックス
@@ -184,28 +195,32 @@ def init_db():
         """)
 
 
-def get_or_create_vocabulary_meaning(vocabulary_id, meaning):
-    """単語と語義の組み合わせを取得。なければ作成し、Anki NoteIDも確保する。"""
+def get_or_create_vocabulary_meaning(vocabulary_id, meaning, part_of_speech=None):
+    """単語と語義の組み合わせを取得・作成し、必要なら品詞を更新する。"""
     meaning = (meaning or "").strip()
     if not meaning:
         return None
 
+    pos = (part_of_speech or "").strip()
+
     with get_connection() as conn:
         conn.execute("""
-            INSERT OR IGNORE INTO vocabulary_meanings (vocabulary_id, meaning)
-            VALUES (?, ?)
-        """, (vocabulary_id, meaning))
+            INSERT OR IGNORE INTO vocabulary_meanings (
+                vocabulary_id, meaning, part_of_speech
+            )
+            VALUES (?, ?, ?)
+        """, (vocabulary_id, meaning, pos))
 
         row = conn.execute("""
             SELECT id
             FROM vocabulary_meanings
-            WHERE vocabulary_id = ? AND meaning = ?
-        """, (vocabulary_id, meaning)).fetchone()
+            WHERE vocabulary_id = ?
+              AND meaning = ?
+              AND part_of_speech = ?
+        """, (vocabulary_id, meaning, pos)).fetchone()
 
         meaning_id = row["id"]
-
         ensure_anki_note(conn, meaning_id)
-
         return meaning_id
 
 
