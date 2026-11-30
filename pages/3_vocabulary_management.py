@@ -1,7 +1,12 @@
 
 import streamlit as st
 
-from modules.database import fetch_all, fetch_one, execute
+from modules.database import (
+    fetch_all,
+    fetch_one,
+    execute,
+    get_or_create_vocabulary_meaning
+)
 
 st.set_page_config(
     page_title="単語管理",
@@ -100,7 +105,7 @@ linked_words = fetch_all("""
     SELECT
         pv.id AS link_id,
         pv.display_form,
-        pv.meaning,
+        vm.meaning,
         pv.note,
         pv.sort_order,
         v.id AS vocabulary_id,
@@ -110,6 +115,8 @@ linked_words = fetch_all("""
     FROM passage_vocabulary pv
     JOIN vocabulary v
         ON pv.vocabulary_id = v.id
+    LEFT JOIN vocabulary_meanings vm
+        ON pv.vocabulary_meaning_id = vm.id
     WHERE pv.passage_id = ?
     ORDER BY pv.sort_order, pv.id
 """, (passage_id,))
@@ -205,12 +212,17 @@ with tab1:
 
                 try:
 
+                    meaning_id = get_or_create_vocabulary_meaning(
+                        selected_word_id,
+                        meaning
+                    )
+
                     execute("""
                         INSERT INTO passage_vocabulary (
                             passage_id,
                             vocabulary_id,
+                            vocabulary_meaning_id,
                             display_form,
-                            meaning,
                             note,
                             sort_order
                         )
@@ -218,8 +230,8 @@ with tab1:
                     """, (
                         passage_id,
                         selected_word_id,
+                        meaning_id,
                         display_form.strip(),
-                        meaning.strip(),
                         note.strip(),
                         sort_order
                     ))
@@ -322,13 +334,18 @@ with tab2:
                             new_pos.strip()
                         ))
 
-                    # 文章との紐付け
+                    # 語義を単語マスターに紐付け、文章側から参照する
+                    meaning_id = get_or_create_vocabulary_meaning(
+                        vocabulary_id,
+                        meaning
+                    )
+
                     execute("""
                         INSERT INTO passage_vocabulary (
                             passage_id,
                             vocabulary_id,
+                            vocabulary_meaning_id,
                             display_form,
-                            meaning,
                             note,
                             sort_order
                         )
@@ -336,8 +353,8 @@ with tab2:
                     """, (
                         passage_id,
                         vocabulary_id,
+                        meaning_id,
                         display_form.strip(),
-                        meaning.strip(),
                         note.strip(),
                         sort_order
                     ))

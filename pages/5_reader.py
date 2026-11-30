@@ -2,7 +2,12 @@
 import html
 import streamlit as st
 
-from modules.database import fetch_all, fetch_one, execute
+from modules.database import (
+    fetch_all,
+    fetch_one,
+    execute,
+    get_or_create_vocabulary_meaning
+)
 from modules.word_selector_component import word_selector
 
 
@@ -109,12 +114,12 @@ def add_unknown_word(passage_id, language_code, word):
         INSERT INTO passage_vocabulary (
             passage_id,
             vocabulary_id,
+            vocabulary_meaning_id,
             display_form,
-            meaning,
             note,
             sort_order
         )
-        VALUES (?, ?, ?, NULL, NULL, ?)
+        VALUES (?, ?, NULL, ?, NULL, ?)
     """, (
         passage_id,
         vocabulary_id,
@@ -384,11 +389,13 @@ vocabulary = fetch_all("""
         v.reading,
         v.part_of_speech,
         pv.display_form,
-        pv.meaning,
+        vm.meaning,
         pv.note
     FROM passage_vocabulary pv
     JOIN vocabulary v
         ON pv.vocabulary_id = v.id
+    LEFT JOIN vocabulary_meanings vm
+        ON pv.vocabulary_meaning_id = vm.id
     WHERE pv.passage_id = ?
     ORDER BY pv.sort_order, pv.id
 """, (selected_passage_id,))
@@ -486,17 +493,22 @@ else:
                                 word["vocabulary_id"]
                             ))
 
-                            # passage_vocabularyテーブルを更新
+                            # 語義を取得・作成し、この文章の出現情報から参照する
+                            meaning_id = get_or_create_vocabulary_meaning(
+                                word["vocabulary_id"],
+                                new_meaning
+                            )
+
                             execute("""
                                 UPDATE passage_vocabulary
                                 SET
                                     display_form = ?,
-                                    meaning = ?,
+                                    vocabulary_meaning_id = ?,
                                     note = ?
                                 WHERE id = ?
                             """, (
                                 new_display_form.strip(),
-                                new_meaning.strip(),
+                                meaning_id,
                                 new_note.strip(),
                                 word["passage_vocabulary_id"]
                             ))

@@ -177,7 +177,7 @@ if search_button:
 
             results["新出単語"] = fetch_all(f"""
                 SELECT
-                    pv.meaning,
+                    vm.meaning,
                     pv.display_form,
                     pv.note,
                     v.word,
@@ -192,6 +192,8 @@ if search_button:
                 FROM passage_vocabulary pv
                 JOIN vocabulary v
                     ON pv.vocabulary_id = v.id
+                LEFT JOIN vocabulary_meanings vm
+                    ON pv.vocabulary_meaning_id = vm.id
                 JOIN passages p
                     ON pv.passage_id = p.id
                 JOIN chapters c
@@ -201,7 +203,7 @@ if search_button:
                 WHERE (
                     v.word LIKE ?
                     OR pv.display_form LIKE ?
-                    OR pv.meaning LIKE ?
+                    OR vm.meaning LIKE ?
                 )
                 {scope}
                 ORDER BY b.title, c.chapter_number, p.sort_order,
@@ -264,11 +266,13 @@ if search_button:
                         SELECT
                             v.word,
                             v.reading,
-                            pv.meaning,
+                            vm.meaning,
                             pv.display_form
                         FROM passage_vocabulary pv
                         JOIN vocabulary v
                             ON pv.vocabulary_id = v.id
+                        LEFT JOIN vocabulary_meanings vm
+                            ON pv.vocabulary_meaning_id = vm.id
                         WHERE pv.passage_id = ?
                         ORDER BY pv.sort_order
                     """, (p["id"],))

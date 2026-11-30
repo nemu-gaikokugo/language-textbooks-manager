@@ -1,4 +1,3 @@
-
 import sqlite3
 from pathlib import Path
 from contextlib import contextmanager
@@ -31,7 +30,7 @@ def get_connection():
 
 
 def init_db():
-    """データベースとテーブルを初期化する"""
+    """データベースとテーブルを初期化する。旧DBの意味移行は専用スクリプトで行う。"""
 
     with get_connection() as conn:
 
@@ -54,11 +53,7 @@ def init_db():
                 chapter_number INTEGER NOT NULL,
                 title TEXT,
                 sort_order INTEGER NOT NULL DEFAULT 0,
-
-                FOREIGN KEY (book_id)
-                    REFERENCES books(id)
-                    ON DELETE CASCADE,
-
+                FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
                 UNIQUE (book_id, chapter_number)
             )
         """)
@@ -72,11 +67,7 @@ def init_db():
                 title TEXT,
                 body TEXT NOT NULL,
                 sort_order INTEGER NOT NULL DEFAULT 0,
-
-                FOREIGN KEY (chapter_id)
-                    REFERENCES chapters(id)
-                    ON DELETE CASCADE,
-
+                FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE,
                 UNIQUE (chapter_id, passage_number)
             )
         """)
@@ -89,23 +80,15 @@ def init_db():
                 language_code TEXT NOT NULL,
                 translation_text TEXT NOT NULL,
                 title_translation_text TEXT,
-
-                FOREIGN KEY (passage_id)
-                    REFERENCES passages(id)
-                    ON DELETE CASCADE,
-
+                FOREIGN KEY (passage_id) REFERENCES passages(id) ON DELETE CASCADE,
                 UNIQUE (passage_id, language_code)
             )
         """)
 
-        # 既存DBへのカラム追加
         translation_columns = {
             row["name"]
-            for row in conn.execute(
-                "PRAGMA table_info(translations)"
-            ).fetchall()
+            for row in conn.execute("PRAGMA table_info(translations)").fetchall()
         }
-
         if "title_translation_text" not in translation_columns:
             conn.execute("""
                 ALTER TABLE translations
@@ -120,8 +103,31 @@ def init_db():
                 word TEXT NOT NULL,
                 reading TEXT,
                 part_of_speech TEXT NOT NULL DEFAULT '',
-
                 UNIQUE (language_code, word, part_of_speech)
+            )
+        """)
+
+        # 単語ごとの語義
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS vocabulary_meanings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vocabulary_id INTEGER NOT NULL,
+                meaning TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (vocabulary_id) REFERENCES vocabulary(id) ON DELETE CASCADE,
+                UNIQUE (vocabulary_id, meaning)
+            )
+        """)
+
+        # AnkiノートID管理（語義1件につきAnkiノート1件）
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS anki_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vocabulary_meaning_id INTEGER NOT NULL UNIQUE,
+                note_id TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (vocabulary_meaning_id)
+                    REFERENCES vocabulary_meanings(id) ON DELETE CASCADE
             )
         """)
 
@@ -131,42 +137,104 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 passage_id INTEGER NOT NULL,
                 vocabulary_id INTEGER NOT NULL,
+                vocabulary_meaning_id INTEGER,
                 display_form TEXT,
-                meaning TEXT,
                 note TEXT,
                 sort_order INTEGER NOT NULL DEFAULT 0,
-
-                FOREIGN KEY (passage_id)
-                    REFERENCES passages(id)
-                    ON DELETE CASCADE,
-
-                FOREIGN KEY (vocabulary_id)
-                    REFERENCES vocabulary(id),
-
+                FOREIGN KEY (passage_id) REFERENCES passages(id) ON DELETE CASCADE,
+                FOREIGN KEY (vocabulary_id) REFERENCES vocabulary(id),
+                FOREIGN KEY (vocabulary_meaning_id)
+                    REFERENCES vocabulary_meanings(id) ON DELETE SET NULL,
                 UNIQUE (passage_id, vocabulary_id)
             )
         """)
+
+        pv_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(passage_vocabulary)").fetchall()
+        }
+
+        # 旧DBの場合は、移行スクリプトを先に実行するよう案内する。
+        if "meaning" in pv_columns or "vocabulary_meaning_id" not in pv_columns:
+            raise RuntimeError(
+                "旧データベース形式です。アプリを起動する前に "
+                "python scripts/migrate_vocabulary_meanings.py を実行してください。"
+            )
 
         # インデックス
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_chapters_book
             ON chapters(book_id)
         """)
-
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_passages_chapter
             ON passages(chapter_id)
         """)
-
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_passage_vocabulary_passage
             ON passage_vocabulary(passage_id)
         """)
-
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_passage_vocabulary_word
             ON passage_vocabulary(vocabulary_id)
         """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_vocabulary_meanings_vocabulary
+            ON vocabulary_meanings(vocabulary_id)
+        """)
+
+
+def get_or_create_vocabulary_meaning(vocabulary_id, meaning):
+    """単語と語義の組み合わせを取得。なければ作成し、Anki NoteIDも確保する。"""
+    meaning = (meaning or "").strip()
+    if not meaning:
+        return None
+
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT OR IGNORE INTO vocabulary_meanings (vocabulary_id, meaning)
+            VALUES (?, ?)
+        """, (vocabulary_id, meaning))
+
+        row = conn.execute("""
+            SELECT id
+            FROM vocabulary_meanings
+            WHERE vocabulary_id = ? AND meaning = ?
+        """, (vocabulary_id, meaning)).fetchone()
+
+        meaning_id = row["id"]
+
+        ensure_anki_note(conn, meaning_id)
+
+        return meaning_id
+
+
+def ensure_anki_note(conn, vocabulary_meaning_id):
+    """語義に対応するAnki NoteIDを確保する。"""
+    row = conn.execute("""
+        SELECT id
+        FROM anki_notes
+        WHERE vocabulary_meaning_id = ?
+    """, (vocabulary_meaning_id,)).fetchone()
+
+    if row:
+        return row["id"]
+
+    cursor = conn.execute("""
+        INSERT INTO anki_notes (vocabulary_meaning_id, note_id)
+        VALUES (?, '')
+    """, (vocabulary_meaning_id,))
+
+    anki_note_pk = cursor.lastrowid
+    note_id = f"LTM-{anki_note_pk:08d}"
+
+    conn.execute("""
+        UPDATE anki_notes
+        SET note_id = ?
+        WHERE id = ?
+    """, (note_id, anki_note_pk))
+
+    return anki_note_pk
 
 
 def fetch_all(query, params=()):
