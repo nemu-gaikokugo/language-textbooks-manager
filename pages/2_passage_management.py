@@ -12,6 +12,17 @@ st.set_page_config(
 
 st.title("📖 読解文章管理")
 
+# Ctrl+Enter送信時はフォーム先頭のform_submit_buttonが押されるため、
+# 「登録」「更新」をPython側で先頭に配置し、見た目のみ最下部へ移動する。
+st.html("""
+<style>
+div[data-testid="stForm"] div[class*="st-key-submit_new_passage"],
+div[data-testid="stForm"] div[class*="st-key-submit_edit_passage_"] {
+    order: 999;
+}
+</style>
+""")
+
 def auto_line_break(text):
     """
     句読点の後に改行を挿入する。
@@ -158,6 +169,11 @@ with tab1:
 
     with st.form("new_passage_form"):
 
+        submitted = st.form_submit_button(
+            "登録",
+            key="submit_new_passage"
+        )
+
         passage_number = st.number_input(
             "文章番号",
             min_value=1,
@@ -199,8 +215,6 @@ with tab1:
             on_click=apply_auto_line_break,
             args=("new_translation",)
         )
-
-        submitted = st.form_submit_button("登録")
 
         if body_auto_clicked or translation_auto_clicked:
             st.info("自動改行しました。内容を確認してください。")
@@ -286,6 +300,11 @@ with tab2:
 
         with st.form(f"edit_passage_{selected_passage_id}"):
 
+            submitted = st.form_submit_button(
+                "更新",
+                key=f"submit_edit_passage_{selected_passage_id}"
+            )
+
             edit_number = st.number_input(
                 "文章番号",
                 min_value=1,
@@ -341,8 +360,6 @@ with tab2:
                 on_click=apply_auto_line_break,
                 args=(edit_translation_key,)
             )
-
-            submitted = st.form_submit_button("更新")
 
             if body_auto_clicked or translation_auto_clicked:
                 st.info("自動改行しました。内容を確認してください。")
