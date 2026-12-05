@@ -257,7 +257,7 @@ def collect_book_rows(conn, book_id):
 # CSV出力
 # ==========================================
 
-def export_anki(book_id=None):
+def export_anki(book_id=None, include_header=False):
 
     if not DB_PATH.exists():
         print(f"データベースが見つかりません: {DB_PATH}")
@@ -303,7 +303,8 @@ def export_anki(book_id=None):
                 encoding="utf-8-sig"
             ) as f:
                 writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
-                writer.writeheader()
+                if include_header:
+                    writer.writeheader()
                 writer.writerows(exported_rows)
 
             total_rows += len(exported_rows)
@@ -330,8 +331,13 @@ def main():
         type=int,
         help="Export only the specified book ID."
     )
+    parser.add_argument(
+        "--header",
+        action="store_true",
+        help="Include CSV header row."
+    )
     args = parser.parse_args()
-    export_anki(book_id=args.book)
+    export_anki(book_id=args.book, include_header=args.header)
 
 
 if __name__ == "__main__":
