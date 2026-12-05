@@ -167,6 +167,15 @@ with tab1:
 
     st.subheader("新しい文章を登録")
 
+    if st.session_state.pop("clear_new_passage_form", False):
+        st.session_state["new_title"] = ""
+        st.session_state["new_title_translation"] = ""
+        st.session_state["new_body"] = ""
+        st.session_state["new_translation"] = ""
+
+    if "new_passage_success" in st.session_state:
+        st.success(st.session_state.pop("new_passage_success"))
+
     with st.form("new_passage_form"):
 
         submitted = st.form_submit_button(
@@ -181,11 +190,16 @@ with tab1:
             step=1
         )
 
-        title = st.text_input("文章タイトル")
+        title = st.text_input(
+            "文章タイトル",
+            placeholder="文章タイトルを入力してください。",
+            key="new_title"
+            )
 
         title_translation = st.text_input(
             "タイトルの日本語訳",
-            placeholder="タイトルの日本語訳を入力してください。"
+            placeholder="タイトルの日本語訳を入力してください。",
+            key="new_title_translation"
         )
 
         # 原文
@@ -265,7 +279,8 @@ with tab1:
                             title_translation.strip() or None
                         ))
 
-                    st.success("文章を登録しました。")
+                    st.session_state["clear_new_passage_form"] = True
+                    st.session_state["new_passage_success"] = "文章を登録しました。"
                     st.rerun()
 
                 except Exception as e:
