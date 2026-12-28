@@ -23,6 +23,7 @@ JA_LANGUAGE_CODE = "ja"
 FIELDNAMES = [
     "NoteID",
     "Word",
+    "Reading",
     "Meaning",
     "Sentence",
     "SentenceJP",
@@ -172,6 +173,7 @@ def collect_book_rows(conn, book_id):
             SELECT
                 v.id AS vocabulary_id,
                 v.word,
+                v.reading,
                 pv.display_form,
                 vm.id AS vocabulary_meaning_id,
                 vm.meaning,
@@ -250,6 +252,7 @@ def collect_book_rows(conn, book_id):
             exported_rows.append({
                 "NoteID": item["note_id"],
                 "Word": word,
+                "Reading": (item["reading"] or "").strip(),
                 "Meaning": item["meaning"],
                 "Sentence": underline_word(
                     selected_sentence,
