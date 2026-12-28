@@ -50,6 +50,26 @@ def split_display_forms(display_form):
     ]
 
 
+NON_SPACED_SCRIPT_PATTERN = regex.compile(
+    r"[\p{Script=Myanmar}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}"
+    r"\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Tibetan}]"
+)
+
+
+def build_word_pattern(word):
+    """単語の文字種に応じた検索用正規表現を組み立てる。"""
+    escaped = regex.escape(word)
+
+    if NON_SPACED_SCRIPT_PATTERN.search(word):
+        return r"(?<!\u1039)" + escaped + r"(?![\p{M}])"
+
+    return (
+        r"(?<![\p{L}\p{M}\p{N}_])"
+        + escaped
+        + r"(?![\p{L}\p{M}\p{N}_])"
+    )
+
+
 def build_pattern(words):
     """複数の表示対象から検索用正規表現を作成する。"""
     sorted_words = sorted(set(words), key=len, reverse=True)
@@ -57,23 +77,14 @@ def build_pattern(words):
     if not sorted_words:
         return None
 
-    alternatives = "|".join(regex.escape(word) for word in sorted_words)
-
-    return (
-        r"(?<![\p{L}\p{M}\p{N}_])(?:"
-        + alternatives
-        + r")(?![\p{L}\p{M}\p{N}_])"
-    )
+    alternatives = "|".join(build_word_pattern(word) for word in sorted_words)
+    return f"(?:{alternatives})"
 
 
 def contains_word(sentence, words):
     """複数の表示対象がすべて文章中に含まれるか判定する。"""
     for word in words:
-        pattern = (
-            r"(?<![\p{L}\p{M}\p{N}_])"
-            + regex.escape(word)
-            + r"(?![\p{L}\p{M}\p{N}_])"
-        )
+        pattern = build_word_pattern(word)
 
         if not regex.search(pattern, sentence, flags=regex.IGNORECASE):
             return False

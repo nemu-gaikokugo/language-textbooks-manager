@@ -427,6 +427,23 @@
         }
     });
 
+    const NON_SPACED_SCRIPT_REGEX =
+        /[\p{Script=Myanmar}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Tibetan}]/u;
+
+    // 単語の文字種に応じた検索パターンを組み立てる
+    function buildWordPattern(word) {
+        const escaped = word.replace(
+            /[.*+?^${}()|[\]\\]/g,
+            "\\$&"
+        );
+
+        if (NON_SPACED_SCRIPT_REGEX.test(word)) {
+            return `(?<!\\u1039)${escaped}(?![\\p{M}])`;
+        }
+
+        return `(?<![\\p{L}\\p{M}\\p{N}_])${escaped}(?![\\p{L}\\p{M}\\p{N}_])`;
+    }
+
     // ハイライト処理
     function highlightText(element, text, words) {
 
@@ -444,16 +461,7 @@
 
         // すべての構成要素が同じ文章内に存在するか判定
         function containsPart(sentence, word) {
-            const escaped = word.replace(
-                /[.*+?^${}()|[\]\\]/g,
-                "\\$&"
-            );
-
-            const pattern = new RegExp(
-                `(?<![\\p{L}\\p{M}\\p{N}_])${escaped}(?![\\p{L}\\p{M}\\p{N}_])`,
-                "iu"
-            );
-
+            const pattern = new RegExp(buildWordPattern(word), "iu");
             return pattern.test(sentence);
         }
 
@@ -473,12 +481,10 @@
             return;
         }
 
-        const escapedWords = sortedWords.map(word =>
-            word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-        );
+        const wordPatterns = sortedWords.map(buildWordPattern);
 
         const pattern = new RegExp(
-            `(?<![\\p{L}\\p{M}\\p{N}_])(?:${escapedWords.join("|")})(?![\\p{L}\\p{M}\\p{N}_])`,
+            `(?:${wordPatterns.join("|")})`,
             "giu"
         );
 
