@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}読解リーダー | 読解教材管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>👓 読解リーダー</h1>
+    <p class="page-caption">登録した文章を読みながら、ハイライト確認と未知語の選択登録ができます。</p>
+</div>
+
+{% if not books %}
+    <div class="alert alert-info">参考書が登録されていません。</div>
+{% elif not chapters %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=False %}
+    <div class="alert alert-info">この参考書には章が登録されていません。</div>
+{% elif not passages %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True %}
+    <div class="alert alert-info">この章には文章が登録されていません。</div>
+{% else %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True passage_label="文章" %}
+
+    <div class="card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.9rem 1.25rem;">
+        <div>
+            <span class="muted">
+                {{ selected_book.title }} / 第{{ selected_chapter.chapter_number }}章 / 文章 {{ selected_passage.passage_number }}
+            </span>
+        </div>
+        <div class="btn-row">
+            <label class="checkbox-row">
+                <input type="checkbox" id="toggle-translation" {% if show_translation %}checked{% endif %}>
+                日本語訳を表示する
+            </label>
+            {% if prev_passage %}
+                <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ prev_passage.id }}{% if show_translation %}&show_translation=1{% endif %}">← 前の文章</a>
+            {% endif %}
+            {% if next_passage %}
+                <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ next_passage.id }}{% if show_translation %}&show_translation=1{% endif %}">次の文章 →</a>
+            {% endif %}
+            <a class="btn btn-sm" href="{% url 'textbooks:passage_management' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ selected_passage.id }}&tab=edit">編集</a>
+        </div>
+    </div>
+
+    <div id="reader-feedback" class="alert" style="display:none; margin-bottom:1rem;"></div>
+
+    {{ reader_payload|json_script:"reader-payload" }}
+    <div id="reader-surface" class="reader-surface"></div>
+
+    <section>
+        <h2 style="font-size:1.25rem; margin-bottom:0.85rem;">新出単語</h2>
+        <div id="vocab-empty" class="alert alert-info" {% if vocab_items %}style="display:none;"{% endif %}>
+            この文章には新出単語が登録されていません。
+        </div>
+        <div id="vocab-list" class="vocab-grid">
+            {% for item in vocab_items %}
+                <div class="vocab-card" data-pv-id="{{ item.passage_vocabulary_id }}">
+                    <div class="vocab-card-head">
+                        <span class="vocab-word">{{ forloop.counter }}. <span class="js-word">{{ item.word }}</span></span>
+                        <span class="badge js-pos" {% if not item.part_of_speech %}style="display:none;"{% endif %}>{{ item.part_of_speech }}</span>
+                    </div>
+                    <div class="muted js-reading" {% if not item.reading %}style="display:none;"{% endif %}>読み：{{ item.reading }}</div>
+                    <div class="js-meaning" style="margin-top:0.35rem;{% if not item.meaning %} display:none;{% endif %}">意味：{{ item.meaning }}</div>
+                    <div class="muted js-note" style="margin-top:0.25rem;{% if not item.note %} display:none;{% endif %}">補足：{{ item.note }}</div>
+
+                    <details class="accordion" style="margin-top:0.75rem; margin-bottom:0;">
+                        <summary>✏️ 編集</summary>
+                        <form class="js-vocab-edit-form" data-pv-id="{{ item.passage_vocabulary_id }}">
+                            <div class="form-group">
+                                <label>単語</label>
+                                <input type="text" name="word" value="{{ item.word }}" required>
+                            </div>
+                            <div class="form-group">
+                                <label>表示形</label>
+                                <input type="text" name="display_form" value="{{ item.display_form }}">
+                            </div>
+                            <div class="form-group">
+                                <label>読み</label>
+                                <input type="text" name="reading" value="{{ item.reading }}">
+                            </div>
+                            <div class="form-group">
+                                <label>品詞</label>
+                                <input type="text" name="part_of_speech" value="{{ item.part_of_speech }}">
+                            </div>
+                            <div class="form-group">
+                                <label>意味</label>
+                                <input type="text" name="meaning" value="{{ item.meaning }}">
+                            </div>
+                            <div class="form-group">
+                                <label>補足</label>
+                                <textarea name="note" rows="2">{{ item.note }}</textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm">変更を保存</button>
+                        </form>
+                    </details>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/reader.js' %}"></script>
+{% endblock %}

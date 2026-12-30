@@ -1,0 +1,74 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}読解教材管理{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+<div class="app-shell">
+    <header class="mobile-topbar">
+        <strong>📚 読解教材管理</strong>
+        <button type="button" class="btn btn-sm" id="sidebar-toggle">☰ メニュー</button>
+    </header>
+
+    <aside class="sidebar" id="app-sidebar">
+        <div class="brand">
+            <div class="brand-icon">📚</div>
+            <div>
+                <div class="brand-title">読解教材管理</div>
+                <div class="brand-sub">Language Textbooks</div>
+            </div>
+        </div>
+
+        <nav class="nav-list">
+            <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{% url 'textbooks:dashboard' %}">
+                🏠 ダッシュボード
+            </a>
+            <a class="nav-link {% if active_nav == 'books' %}active{% endif %}" href="{% url 'textbooks:book_management' %}">
+                📚 参考書・章管理
+            </a>
+            <a class="nav-link {% if active_nav == 'passages' %}active{% endif %}" href="{% url 'textbooks:passage_management' %}">
+                📖 読解文章管理
+            </a>
+            <a class="nav-link {% if active_nav == 'vocabulary' %}active{% endif %}" href="{% url 'textbooks:vocabulary_management' %}">
+                📝 新出単語管理
+            </a>
+            <a class="nav-link {% if active_nav == 'search' %}active{% endif %}" href="{% url 'textbooks:search' %}">
+                🔍 教材検索
+            </a>
+            <a class="nav-link {% if active_nav == 'reader' %}active{% endif %}" href="{% url 'textbooks:reader' %}">
+                👓 読解リーダー
+            </a>
+            <a class="nav-link {% if active_nav == 'translation' %}active{% endif %}" href="{% url 'textbooks:translation' %}">
+                🌐 日本語訳の生成
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="/admin/" style="color: var(--text-muted);">⚙️ Django Admin</a>
+        </div>
+    </aside>
+
+    <div class="main-wrap">
+        <main class="main-content">
+            {% if messages %}
+                <div class="alerts">
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<script src="{% static 'js/app.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

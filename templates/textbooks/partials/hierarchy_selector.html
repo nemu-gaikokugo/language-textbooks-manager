@@ -1,0 +1,49 @@
+<form method="get" class="card" data-auto-submit>
+    <div class="{% if include_passage %}grid-3{% else %}grid-2{% endif %}">
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="select-book">参考書</label>
+            <select id="select-book" name="book">
+                {% for b in books %}
+                    <option value="{{ b.id }}" {% if selected_book and b.id == selected_book.id %}selected{% endif %}>
+                        {{ b.title }} ({{ b.language_code }})
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="select-chapter">章</label>
+            <select id="select-chapter" name="chapter" {% if not chapters %}disabled{% endif %}>
+                {% if not chapters %}
+                    <option value="">章が未登録です</option>
+                {% endif %}
+                {% for c in chapters %}
+                    <option value="{{ c.id }}" {% if selected_chapter and c.id == selected_chapter.id %}selected{% endif %}>
+                        第{{ c.chapter_number }}章{% if c.title %}：{{ c.title }}{% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        {% if include_passage %}
+        <div class="form-group" style="margin-bottom:0;">
+            <label for="select-passage">{{ passage_label|default:"読解文章" }}</label>
+            <select id="select-passage" name="passage" {% if not passages %}disabled{% endif %}>
+                {% if not passages %}
+                    <option value="">文章が未登録です</option>
+                {% elif allow_empty_passage %}
+                    <option value="">文章を選択してください</option>
+                {% endif %}
+                {% for p in passages %}
+                    <option value="{{ p.id }}" {% if selected_passage and p.id == selected_passage.id %}selected{% endif %}>
+                        No.{{ p.passage_number }} {{ p.title|default:"タイトルなし" }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+    </div>
+    {% if extra_hidden_tab %}
+        <input type="hidden" name="tab" value="{{ extra_hidden_tab }}">
+    {% endif %}
+</form>

@@ -1,299 +1,142 @@
-
-import sys
-import re
 import argparse
+import os
+import sys
 from pathlib import Path
-
-
-# --------------------------------------------------
-# Project path
-# --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
+import django
 
-from modules.database import fetch_all, execute
-from modules.translator import translate_to_japanese
+django.setup()
 
+from django.db.models import Q
 
-# --------------------------------------------------
-# Get pending passages
-# --------------------------------------------------
+from textbooks.models import Passage, Translation
+from textbooks.services.translator import translate_to_japanese
+
 
 def get_pending_passages(book_id=None, limit=None):
     """タイトルまたは本文が未翻訳の文章を取得する"""
-
-    query = """
-        SELECT
-            p.id,
-            p.passage_number,
-            p.title AS passage_title,
-            p.body,
-            c.chapter_number,
-            c.title AS chapter_title,
-            b.id AS book_id,
-            b.title AS book_title,
-            b.language_code,
-
-            t.id AS translation_id,
-            t.translation_text,
-            t.title_translation_text
-
-        FROM passages p
-
-        JOIN chapters c
-            ON p.chapter_id = c.id
-
-        JOIN books b
-            ON c.book_id = b.id
-
-        LEFT JOIN translations t
-            ON p.id = t.passage_id
-            AND t.language_code = 'ja'
-
-        WHERE
-            (
-                (
-                    p.title IS NOT NULL
-                    AND TRIM(p.title) <> ''
-                    AND (
-                        t.title_translation_text IS NULL
-                        OR TRIM(t.title_translation_text) = ''
-                    )
-                )
-                OR
-                (
-                    t.translation_text IS NULL
-                    OR TRIM(t.translation_text) = ''
-                )
-            )
-    """
-
-    params = []
-
-    if book_id is not None:
-        query += " AND b.id = ?"
-        params.append(book_id)
-
-    query += """
-        ORDER BY
-            b.id,
-            c.sort_order,
-            c.chapter_number,
-            p.sort_order,
-            p.passage_number
-    """
-
-    if limit is not None:
-        query += " LIMIT ?"
-        params.append(limit)
-
-    return fetch_all(query, tuple(params))
-
-
-# --------------------------------------------------
-# Translation
-# --------------------------------------------------
-
-def translate_passage(body):
-    """文章全体を一度に翻訳し、文章全体の文脈を共有する"""
-
-    if not body or not body.strip():
-        return ""
-
-    print(
-        "    Translating entire passage...",
-        flush=True
+    passages = (
+        Passage.objects.select_related("chapter", "chapter__book")
+        .order_by(
+            "chapter__book__id",
+            "chapter__sort_order",
+            "chapter__chapter_number",
+            "sort_order",
+            "passage_number",
+        )
     )
+    if book_id is not None:
+        passages = passages.filter(chapter__book_id=book_id)
 
-    translated = translate_to_japanese(body.strip())
+    pending = []
+    for passage in passages:
+        trans = Translation.objects.filter(passage=passage, language_code="ja").first()
+        has_title = bool((passage.title or "").strip())
+        title_trans = (trans.title_translation_text or "").strip() if trans else ""
+        body_trans = (trans.translation_text or "").strip() if trans else ""
 
-    if not translated:
-        raise ValueError(
-            "Passage returned an empty translation."
-        )
+        if (has_title and not title_trans) or not body_trans:
+            pending.append((passage, trans))
+            if limit is not None and len(pending) >= limit:
+                break
 
-    return translated
+    return pending
 
 
-# --------------------------------------------------
-# Save translation
-# --------------------------------------------------
-
-def save_translation(
-    passage_id,
-    title_translation_text=None,
-    translation_text=None
-):
+def save_translation(passage, title_translation_text=None, translation_text=None):
     """未翻訳の項目だけDBに保存する"""
+    trans, created = Translation.objects.get_or_create(
+        passage=passage,
+        language_code="ja",
+        defaults={
+            "translation_text": translation_text or "",
+            "title_translation_text": title_translation_text,
+        },
+    )
+    if not created:
+        updated_fields = []
+        if not (trans.translation_text or "").strip() and translation_text:
+            trans.translation_text = translation_text
+            updated_fields.append("translation_text")
+        if not (trans.title_translation_text or "").strip() and title_translation_text:
+            trans.title_translation_text = title_translation_text
+            updated_fields.append("title_translation_text")
+        if updated_fields:
+            trans.save(update_fields=updated_fields)
 
-    execute("""
-        INSERT INTO translations (
-            passage_id,
-            language_code,
-            translation_text,
-            title_translation_text
-        )
-        VALUES (?, 'ja', ?, ?)
-
-        ON CONFLICT (passage_id, language_code)
-        DO UPDATE SET
-
-            translation_text = CASE
-                WHEN TRIM(translations.translation_text) = ''
-                THEN excluded.translation_text
-                ELSE translations.translation_text
-            END,
-
-            title_translation_text = CASE
-                WHEN translations.title_translation_text IS NULL
-                     OR TRIM(translations.title_translation_text) = ''
-                THEN excluded.title_translation_text
-                ELSE translations.title_translation_text
-            END
-
-    """, (
-        passage_id,
-        translation_text or "",
-        title_translation_text
-    ))
-
-
-# --------------------------------------------------
-# Main
-# --------------------------------------------------
 
 def main():
-
-    parser = argparse.ArgumentParser(
-        description="PLaMo batch translation"
-    )
-
-    parser.add_argument(
-        "--book",
-        type=int,
-        help="Translate only the specified book ID."
-    )
-
-    parser.add_argument(
-        "--limit",
-        type=int,
-        help="Limit the number of passages to translate."
-    )
-
+    parser = argparse.ArgumentParser(description="PLaMo batch translation")
+    parser.add_argument("--book", type=int, help="Translate only the specified book ID.")
+    parser.add_argument("--limit", type=int, help="Limit the number of passages to translate.")
     args = parser.parse_args()
 
     print("=" * 50)
     print(" PLaMo 3 Translate - Batch Translation")
     print("=" * 50)
 
-    # 翻訳対象を取得
-    passages = get_pending_passages(
-        book_id=args.book,
-        limit=args.limit
-    )
-
-    total = len(passages)
-
+    pending = get_pending_passages(book_id=args.book, limit=args.limit)
+    total = len(pending)
     print(f"\nPending passages: {total}")
-
     if total == 0:
         print("No passages to translate.")
         return
 
     print("\nStarting translation...\n")
-
     completed = 0
     failed = 0
 
     try:
-
-        for index, passage in enumerate(passages, start=1):
-
+        for index, (passage, trans) in enumerate(pending, start=1):
+            book = passage.chapter.book
             print("-" * 50)
-
             print(
                 f"[{index}/{total}] "
-                f"{passage['book_title']} / "
-                f"Chapter {passage['chapter_number']} / "
-                f"Passage {passage['passage_number']}"
+                f"{book.title} / Chapter {passage.chapter.chapter_number} / Passage {passage.passage_number}"
             )
-
-            if passage["passage_title"]:
-                print(f"Title: {passage['passage_title']}")
+            if passage.title:
+                print(f"Title: {passage.title}")
 
             try:
-
                 title_translation = None
                 body_translation = None
 
-                # ----------------------------------
-                # Translate title if pending
-                # ----------------------------------
-
-                title = passage["passage_title"] or ""
-                existing_title_translation = (
-                    passage["title_translation_text"] or ""
-                )
-
-                if title.strip() and not existing_title_translation.strip():
-
+                title = passage.title or ""
+                existing_title_trans = (trans.title_translation_text or "") if trans else ""
+                if title.strip() and not existing_title_trans.strip():
                     print("    Translating title...", flush=True)
-
                     title_translation = translate_to_japanese(title)
-
                     if not title_translation:
-                        raise ValueError(
-                            "Title returned an empty translation."
-                        )
+                        raise ValueError("Title returned an empty translation.")
 
-                # ----------------------------------
-                # Translate body if pending
-                # ----------------------------------
-
-                body = passage["body"] or ""
-                existing_body_translation = (
-                    passage["translation_text"] or ""
-                )
-
-                if body.strip() and not existing_body_translation.strip():
-
+                body = passage.body or ""
+                existing_body_trans = (trans.translation_text or "") if trans else ""
+                if body.strip() and not existing_body_trans.strip():
                     print("    Translating body...", flush=True)
-
-                    body_translation = translate_passage(body)
-
+                    body_translation = translate_to_japanese(body.strip())
                     if not body_translation:
-                        raise ValueError(
-                            "Body returned an empty translation."
-                        )
-
-                # ----------------------------------
-                # Save to database
-                # ----------------------------------
+                        raise ValueError("Body returned an empty translation.")
 
                 save_translation(
-                    passage["id"],
+                    passage,
                     title_translation_text=title_translation,
-                    translation_text=body_translation
+                    translation_text=body_translation,
                 )
-
                 completed += 1
                 print("Saved successfully.")
-
-            except Exception as e:
-
+            except Exception as exc:
                 failed += 1
-                print(f"ERROR: {e}")
+                print(f"ERROR: {exc}")
 
             print(
-                f"Progress: {completed} completed / "
-                f"{failed} failed / {index} processed",
-                flush=True
+                f"Progress: {completed} completed / {failed} failed / {index} processed",
+                flush=True,
             )
-
     except KeyboardInterrupt:
-
         print("\n\nInterrupted by user.")
 
     print("\n" + "=" * 50)

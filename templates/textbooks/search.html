@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}教材検索 | 読解教材管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🔍 教材検索</h1>
+    <p class="page-caption">読解本文・日本語訳・新出単語を横断検索します。</p>
+</div>
+
+{% if not books %}
+    <div class="alert alert-info">参考書が登録されていません。</div>
+{% else %}
+    <form method="get" class="card">
+        <div class="grid-2">
+            <div class="form-group">
+                <label for="search-book">参考書</label>
+                <select id="search-book" name="book">
+                    <option value="">すべて</option>
+                    {% for b in books %}
+                        <option value="{{ b.id }}" {% if selected_book_id == b.id %}selected{% endif %}>{{ b.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="search-chapter">章</label>
+                <select id="search-chapter" name="chapter">
+                    <option value="">すべて</option>
+                    {% for c in chapters %}
+                        <option value="{{ c.id }}" {% if selected_chapter_id == c.id %}selected{% endif %}>
+                            第{{ c.chapter_number }}章 {{ c.title|default:"" }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="form-group">
+                <label for="search-target">検索対象</label>
+                <select id="search-target" name="target">
+                    <option value="all" {% if search_type == "all" %}selected{% endif %}>すべて</option>
+                    <option value="body" {% if search_type == "body" %}selected{% endif %}>読解本文</option>
+                    <option value="translation" {% if search_type == "translation" %}selected{% endif %}>日本語訳</option>
+                    <option value="vocabulary" {% if search_type == "vocabulary" %}selected{% endif %}>新出単語</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="search-q">検索キーワード</label>
+                <input id="search-q" type="search" name="q" value="{{ keyword }}" placeholder="キーワードを入力してください">
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">検索</button>
+    </form>
+
+    {% if searched and keyword %}
+        <div class="page-header">
+            <h2 style="font-size:1.25rem; margin:0;">検索結果：{{ total_count }}件</h2>
+        </div>
+
+        {% if total_count == 0 %}
+            <div class="alert alert-info">該当するデータはありません。</div>
+        {% endif %}
+
+        {% if body_results %}
+            <h3 style="margin:1.25rem 0 0.75rem;">読解本文</h3>
+            {% for card in body_results %}
+                {% include "textbooks/partials/search_passage_card.html" with card=card %}
+            {% endfor %}
+        {% endif %}
+
+        {% if translation_results %}
+            <h3 style="margin:1.25rem 0 0.75rem;">日本語訳</h3>
+            {% for card in translation_results %}
+                {% include "textbooks/partials/search_passage_card.html" with card=card %}
+            {% endfor %}
+        {% endif %}
+
+        {% if vocab_results %}
+            <h3 style="margin:1.25rem 0 0.75rem;">新出単語</h3>
+            {% for pv in vocab_results %}
+                <details class="accordion">
+                    <summary>
+                        <span>{{ pv.vocabulary.word }}{% if pv.vocabulary_meaning %} / {{ pv.vocabulary_meaning.meaning }}{% endif %}</span>
+                        <span class="muted">{{ pv.passage.chapter.book.title }} / 第{{ pv.passage.chapter.chapter_number }}章 / No.{{ pv.passage.passage_number }}</span>
+                    </summary>
+                    <p class="muted" style="margin-top:0;">
+                        読み：{{ pv.vocabulary.reading|default:"-" }} ｜
+                        品詞：{{ pv.vocabulary_meaning.part_of_speech|default:"-" }} ｜
+                        本文中の表記：{{ pv.display_form|default:"-" }} ｜
+                        補足：{{ pv.note|default:"-" }}
+                    </p>
+                    <pre style="white-space:pre-wrap; font-family:inherit; margin:0.5rem 0;">{{ pv.passage.body }}</pre>
+                    <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ pv.passage.chapter.book_id }}&chapter={{ pv.passage.chapter_id }}&passage={{ pv.passage_id }}">リーダーで開く</a>
+                </details>
+            {% endfor %}
+        {% endif %}
+    {% endif %}
+{% endif %}
+{% endblock %}

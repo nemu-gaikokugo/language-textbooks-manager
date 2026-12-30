@@ -1,0 +1,45 @@
+<details class="accordion">
+    <summary>
+        <span>
+            {{ card.passage.chapter.book.title }} / 第{{ card.passage.chapter.chapter_number }}章 / No.{{ card.passage.passage_number }} {{ card.passage.title|default:"" }}
+        </span>
+    </summary>
+    <div style="margin-bottom:0.75rem;">
+        <strong>読解本文</strong>
+        <pre style="white-space:pre-wrap; font-family:inherit; margin:0.35rem 0;">{{ card.passage.body }}</pre>
+    </div>
+    {% if card.translation %}
+        <div style="margin-bottom:0.75rem;">
+            <strong>日本語訳</strong>
+            <pre style="white-space:pre-wrap; font-family:inherit; margin:0.35rem 0; color:var(--text-muted);">{{ card.translation.translation_text }}</pre>
+        </div>
+    {% endif %}
+    {% if card.words %}
+        <div class="table-wrap" style="margin-bottom:0.75rem;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>単語</th>
+                        <th>読み</th>
+                        <th>本文中の表記</th>
+                        <th>意味</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for w in card.words %}
+                        <tr>
+                            <td>{{ w.vocabulary.word }}</td>
+                            <td>{{ w.vocabulary.reading|default:"-" }}</td>
+                            <td>{{ w.display_form|default:"-" }}</td>
+                            <td>{{ w.vocabulary_meaning.meaning|default:"-" }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+    <div class="btn-row">
+        <a class="btn btn-sm btn-primary" href="{% url 'textbooks:reader' %}?book={{ card.passage.chapter.book_id }}&chapter={{ card.passage.chapter_id }}&passage={{ card.passage.id }}">リーダーで開く</a>
+        <a class="btn btn-sm" href="{% url 'textbooks:passage_management' %}?book={{ card.passage.chapter.book_id }}&chapter={{ card.passage.chapter_id }}&passage={{ card.passage.id }}&tab=edit">編集する</a>
+    </div>
+</details>

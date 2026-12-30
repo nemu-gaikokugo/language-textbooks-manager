@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}ダッシュボード | 読解教材管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📚 読解教材管理アプリ</h1>
+    <p class="page-caption">参考書の読解文章・新出単語・訳文・Ankiエクスポートを一元管理します。</p>
+</div>
+
+<div class="grid-stats">
+    <div class="stat-card">
+        <div class="stat-label">参考書</div>
+        <div class="stat-value">{{ stats.books }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">章</div>
+        <div class="stat-value">{{ stats.chapters }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">読解文章</div>
+        <div class="stat-value">{{ stats.passages }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">日本語訳</div>
+        <div class="stat-value">{{ stats.translations }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">登録単語</div>
+        <div class="stat-value">{{ stats.vocabulary }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">語義 / Ankiノート</div>
+        <div class="stat-value">{{ stats.anki_notes }}</div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <section class="card">
+        <h2 class="card-title">登録済み参考書</h2>
+        {% if books %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>参考書名</th>
+                            <th>言語</th>
+                            <th>章数</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for b in books %}
+                            <tr>
+                                <td>{{ b.title }}</td>
+                                <td><span class="badge">{{ b.language_code }}</span></td>
+                                <td>{{ b.chapter_count }}</td>
+                                <td>
+                                    <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ b.id }}">読む</a>
+                                    <a class="btn btn-sm" href="{% url 'textbooks:passage_management' %}?book={{ b.id }}">文章</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="muted">参考書がまだ登録されていません。</p>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h2 class="card-title">Anki用CSVエクスポート</h2>
+        <p class="muted">教科書ごとに `exports/anki_vocabulary_*.csv` を生成します。</p>
+        <form method="post" action="{% url 'textbooks:export_anki' %}">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="export-book">対象教科書</label>
+                <select id="export-book" name="book">
+                    <option value="">すべての教科書</option>
+                    {% for b in books %}
+                        <option value="{{ b.id }}">{{ b.title }} ({{ b.language_code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="checkbox-row">
+                    <input type="checkbox" name="include_header" value="1">
+                    ヘッダ行を出力する（デフォルトはヘッダなし）
+                </label>
+            </div>
+            <button type="submit" class="btn btn-primary">CSVを出力する</button>
+        </form>
+    </section>
+</div>
+
+<section class="card">
+    <h2 class="card-title">最近登録された文章</h2>
+    {% if recent_passages %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>参考書</th>
+                        <th>章 / 文章</th>
+                        <th>タイトル</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in recent_passages %}
+                        <tr>
+                            <td>{{ p.chapter.book.title }}</td>
+                            <td>第{{ p.chapter.chapter_number }}章 / No.{{ p.passage_number }}</td>
+                            <td>{{ p.title|default:"タイトルなし" }}</td>
+                            <td>
+                                <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ p.chapter.book_id }}&chapter={{ p.chapter_id }}&passage={{ p.id }}">リーダー</a>
+                                <a class="btn btn-sm" href="{% url 'textbooks:passage_management' %}?book={{ p.chapter.book_id }}&chapter={{ p.chapter_id }}&passage={{ p.id }}&tab=edit">編集</a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="muted">まだ文章が登録されていません。</p>
+    {% endif %}
+</section>
+{% endblock %}

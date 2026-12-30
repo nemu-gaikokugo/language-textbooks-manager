@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}日本語訳の生成 | 読解教材管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🌐 日本語訳の生成</h1>
+    <p class="page-caption">PLaMo 3 Translate を使って、登録済みの文章を段落単位で日本語訳します。</p>
+</div>
+
+{% if not books %}
+    <div class="alert alert-info">参考書が登録されていません。</div>
+{% elif not chapters %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=False %}
+    <div class="alert alert-info">この参考書には章が登録されていません。</div>
+{% elif not passages %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True %}
+    <div class="alert alert-info">この章には文章が登録されていません。</div>
+{% else %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True passage_label="文章" %}
+
+    <section class="card">
+        <h2 class="card-title">{{ selected_passage.title|default:"文章" }}（No.{{ selected_passage.passage_number }}）</h2>
+        <div class="muted" style="margin-bottom:0.4rem;">原文</div>
+        <pre style="white-space:pre-wrap; font-family:inherit; margin:0; line-height:1.75;">{{ selected_passage.body }}</pre>
+    </section>
+
+    <div id="translate-feedback" class="alert" style="display:none;"></div>
+
+    <section class="card">
+        <div class="btn-row" style="justify-content:space-between; margin-bottom:1rem;">
+            <h2 class="card-title" style="margin:0;">日本語訳</h2>
+            <button type="button" class="btn btn-primary" id="generate-translation-btn" data-passage-id="{{ selected_passage.id }}">
+                日本語訳を生成
+            </button>
+        </div>
+
+        <form method="post" data-ctrl-enter-submit>
+            {% csrf_token %}
+            <input type="hidden" name="book" value="{{ selected_book.id }}">
+            <input type="hidden" name="chapter" value="{{ selected_chapter.id }}">
+            <input type="hidden" name="passage" value="{{ selected_passage.id }}">
+            <div class="form-group">
+                <label for="translation-editor">翻訳結果（編集できます）</label>
+                <textarea id="translation-editor" name="translation_text" rows="14">{{ translation_text }}</textarea>
+            </div>
+            <div class="btn-row">
+                <button type="submit" class="btn btn-primary">日本語訳を保存</button>
+                <span class="hint-kbd">Ctrl + Enter</span>
+            </div>
+        </form>
+    </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const genBtn = document.getElementById("generate-translation-btn");
+    const editor = document.getElementById("translation-editor");
+    const feedback = document.getElementById("translate-feedback");
+    if (!genBtn || !editor) return;
+
+    genBtn.addEventListener("click", async () => {
+        const passageId = genBtn.dataset.passageId;
+        genBtn.disabled = true;
+        const origLabel = genBtn.textContent;
+        genBtn.textContent = "PLaMoで翻訳しています...";
+
+        try {
+            const res = await fetch(`/api/translation/${passageId}/generate/`, {
+                method: "POST",
+                headers: { "X-CSRFToken": getCsrfToken() },
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                feedback.className = "alert alert-error";
+                feedback.textContent = data.message || "翻訳に失敗しました。";
+                feedback.style.display = "block";
+                return;
+            }
+            editor.value = data.translation_text;
+            feedback.className = "alert alert-success";
+            feedback.textContent = "翻訳が完了しました。内容を確認して保存してください。";
+            feedback.style.display = "block";
+        } catch (err) {
+            feedback.className = "alert alert-error";
+            feedback.textContent = `通信エラー: ${err}`;
+            feedback.style.display = "block";
+        } finally {
+            genBtn.disabled = false;
+            genBtn.textContent = origLabel;
+        }
+    });
+});
+</script>
+{% endblock %}

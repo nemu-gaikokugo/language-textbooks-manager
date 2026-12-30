@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}参考書・章管理 | 読解教材管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📚 参考書・章管理</h1>
+    <p class="page-caption">参考書と各章の作成・編集・削除を行います。</p>
+</div>
+
+<section class="card" data-tabs>
+    <h2 class="card-title">参考書</h2>
+    <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab-target="book-list">参考書一覧・編集</button>
+        <button type="button" class="tab-btn" data-tab-target="book-new">参考書の新規登録</button>
+    </div>
+
+    <div class="tab-panel active" data-tab-panel="book-list">
+        {% if not books %}
+            <p class="muted">参考書がまだ登録されていません。</p>
+        {% endif %}
+        {% for book in books %}
+            <details class="accordion">
+                <summary>
+                    <span>{{ book.title }}（{{ book.language_code }}）</span>
+                    <span class="badge">章数: {{ book.chapter_count }}</span>
+                </summary>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_book">
+                    <input type="hidden" name="book_id" value="{{ book.id }}">
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>参考書名</label>
+                            <input type="text" name="title" value="{{ book.title }}" required>
+                        </div>
+                        <div class="form-group">
+                            <label>対象言語コード</label>
+                            <input type="text" name="language_code" value="{{ book.language_code }}" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>著者</label>
+                        <input type="text" name="author" value="{{ book.author|default:'' }}">
+                    </div>
+                    <div class="form-group">
+                        <label>説明</label>
+                        <textarea name="description" rows="2">{{ book.description|default:'' }}</textarea>
+                    </div>
+                    <div class="btn-row">
+                        <button type="submit" class="btn btn-primary">更新</button>
+                    </div>
+                </form>
+                <form method="post" style="margin-top:0.75rem;" onsubmit="return confirm('この参考書と紐づく章・文章をすべて削除しますか？');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_book">
+                    <input type="hidden" name="book_id" value="{{ book.id }}">
+                    <button type="submit" class="btn btn-danger btn-sm">この参考書を削除</button>
+                </form>
+            </details>
+        {% endfor %}
+    </div>
+
+    <div class="tab-panel" data-tab-panel="book-new">
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_book">
+            {% for field in new_book_form %}
+                <div class="form-group">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}<div class="alert alert-error">{{ field.errors|join:", " }}</div>{% endif %}
+                </div>
+            {% endfor %}
+            <button type="submit" class="btn btn-primary">登録</button>
+        </form>
+    </div>
+</section>
+
+<section class="card" data-tabs>
+    <h2 class="card-title">章管理</h2>
+    {% if not books %}
+        <p class="muted">先に参考書を登録してください。</p>
+    {% else %}
+        <form method="get" class="form-group" data-auto-submit>
+            <label for="chapter-book-select">参考書を選択</label>
+            <select id="chapter-book-select" name="book">
+                {% for b in books %}
+                    <option value="{{ b.id }}" {% if selected_book and b.id == selected_book.id %}selected{% endif %}>
+                        {{ b.title }} ({{ b.language_code }})
+                    </option>
+                {% endfor %}
+            </select>
+        </form>
+
+        <div class="tabs">
+            <button type="button" class="tab-btn active" data-tab-target="chapter-list">章一覧・編集</button>
+            <button type="button" class="tab-btn" data-tab-target="chapter-new">章の新規登録</button>
+        </div>
+
+        <div class="tab-panel active" data-tab-panel="chapter-list">
+            {% if not chapters %}
+                <p class="muted">章がまだ登録されていません。</p>
+            {% endif %}
+            {% for ch in chapters %}
+                <details class="accordion">
+                    <summary>
+                        <span>第{{ ch.chapter_number }}章{% if ch.title %}：{{ ch.title }}{% endif %}</span>
+                        <span class="muted">表示順: {{ ch.sort_order }}</span>
+                    </summary>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="update_chapter">
+                        <input type="hidden" name="chapter_id" value="{{ ch.id }}">
+                        <div class="grid-3">
+                            <div class="form-group">
+                                <label>章番号</label>
+                                <input type="number" name="chapter_number" min="0" value="{{ ch.chapter_number }}" required>
+                            </div>
+                            <div class="form-group">
+                                <label>章タイトル</label>
+                                <input type="text" name="title" value="{{ ch.title|default:'' }}">
+                            </div>
+                            <div class="form-group">
+                                <label>表示順</label>
+                                <input type="number" name="sort_order" min="0" value="{{ ch.sort_order }}" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">更新</button>
+                    </form>
+                    <form method="post" style="margin-top:0.75rem;" onsubmit="return confirm('この章を削除しますか？');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_chapter">
+                        <input type="hidden" name="chapter_id" value="{{ ch.id }}">
+                        <button type="submit" class="btn btn-danger btn-sm">この章を削除</button>
+                    </form>
+                </details>
+            {% endfor %}
+        </div>
+
+        <div class="tab-panel" data-tab-panel="chapter-new">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_chapter">
+                <input type="hidden" name="book_id" value="{{ selected_book.id }}">
+                {% for field in new_chapter_form %}
+                    <div class="form-group">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                    </div>
+                {% endfor %}
+                <button type="submit" class="btn btn-primary">章を登録</button>
+            </form>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

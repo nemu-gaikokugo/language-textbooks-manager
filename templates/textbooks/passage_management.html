@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}読解文章管理 | 読解教材管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📖 読解文章管理</h1>
+    <p class="page-caption">文章の登録・編集・自動改行整形を行います（テキスト入力中に Ctrl+Enter で登録／更新できます）。</p>
+</div>
+
+{% if not books %}
+    <div class="alert alert-warning">先に参考書を登録してください。</div>
+{% elif not chapters %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=False %}
+    <div class="alert alert-warning">この参考書には章が登録されていません。</div>
+{% else %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True passage_label="編集する文章" allow_empty_passage=True extra_hidden_tab=active_tab %}
+
+    <section class="card" data-tabs>
+        <div class="tabs">
+            <button type="button" class="tab-btn {% if active_tab == 'create' %}active{% endif %}" data-tab-target="create">新規登録</button>
+            <button type="button" class="tab-btn {% if active_tab == 'edit' %}active{% endif %}" data-tab-target="edit">編集・削除</button>
+        </div>
+
+        <div class="tab-panel {% if active_tab == 'create' %}active{% endif %}" data-tab-panel="create">
+            <h2 class="card-title">新しい文章を登録</h2>
+            <form method="post" data-ctrl-enter-submit>
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_passage">
+                <input type="hidden" name="book" value="{{ selected_book.id }}">
+                <input type="hidden" name="chapter" value="{{ selected_chapter.id }}">
+                <input type="hidden" name="tab" value="create">
+
+                <div class="grid-3">
+                    <div class="form-group">
+                        <label for="{{ new_form.passage_number.id_for_label }}">{{ new_form.passage_number.label }}</label>
+                        {{ new_form.passage_number }}
+                    </div>
+                    <div class="form-group">
+                        <label for="{{ new_form.title.id_for_label }}">{{ new_form.title.label }}</label>
+                        {{ new_form.title }}
+                    </div>
+                    <div class="form-group">
+                        <label for="{{ new_form.title_translation.id_for_label }}">{{ new_form.title_translation.label }}</label>
+                        {{ new_form.title_translation }}
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ new_form.body.id_for_label }}">{{ new_form.body.label }}</label>
+                    {{ new_form.body }}
+                    {% if new_form.body.errors %}<div class="alert alert-error">{{ new_form.body.errors|join:", " }}</div>{% endif %}
+                    <div style="margin-top:0.5rem;">
+                        <button type="button" class="btn btn-sm" data-auto-linebreak="{{ new_form.body.id_for_label }}">原文を自動改行</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="{{ new_form.translation_text.id_for_label }}">{{ new_form.translation_text.label }}</label>
+                    {{ new_form.translation_text }}
+                    <div style="margin-top:0.5rem;">
+                        <button type="button" class="btn btn-sm" data-auto-linebreak="{{ new_form.translation_text.id_for_label }}">訳文を自動改行</button>
+                    </div>
+                </div>
+
+                <div class="btn-row">
+                    <button type="submit" class="btn btn-primary">登録</button>
+                    <span class="hint-kbd">Ctrl + Enter</span>
+                </div>
+            </form>
+        </div>
+
+        <div class="tab-panel {% if active_tab == 'edit' %}active{% endif %}" data-tab-panel="edit">
+            {% if not selected_passage %}
+                <p class="muted">上の「編集する文章」から対象の文章を選択してください。</p>
+            {% else %}
+                <h2 class="card-title">文章を編集（No.{{ selected_passage.passage_number }}）</h2>
+                <form method="post" data-ctrl-enter-submit>
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_passage">
+                    <input type="hidden" name="book" value="{{ selected_book.id }}">
+                    <input type="hidden" name="chapter" value="{{ selected_chapter.id }}">
+                    <input type="hidden" name="passage" value="{{ selected_passage.id }}">
+                    <input type="hidden" name="tab" value="edit">
+
+                    <div class="grid-3">
+                        <div class="form-group">
+                            <label for="{{ edit_form.passage_number.id_for_label }}">{{ edit_form.passage_number.label }}</label>
+                            {{ edit_form.passage_number }}
+                        </div>
+                        <div class="form-group">
+                            <label for="{{ edit_form.title.id_for_label }}">{{ edit_form.title.label }}</label>
+                            {{ edit_form.title }}
+                        </div>
+                        <div class="form-group">
+                            <label for="{{ edit_form.title_translation.id_for_label }}">{{ edit_form.title_translation.label }}</label>
+                            {{ edit_form.title_translation }}
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="{{ edit_form.body.id_for_label }}">{{ edit_form.body.label }}</label>
+                        {{ edit_form.body }}
+                        {% if edit_form.body.errors %}<div class="alert alert-error">{{ edit_form.body.errors|join:", " }}</div>{% endif %}
+                        <div style="margin-top:0.5rem;">
+                            <button type="button" class="btn btn-sm" data-auto-linebreak="{{ edit_form.body.id_for_label }}">原文を自動改行</button>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="{{ edit_form.translation_text.id_for_label }}">{{ edit_form.translation_text.label }}</label>
+                        {{ edit_form.translation_text }}
+                        <div style="margin-top:0.5rem;">
+                            <button type="button" class="btn btn-sm" data-auto-linebreak="{{ edit_form.translation_text.id_for_label }}">訳文を自動改行</button>
+                        </div>
+                    </div>
+
+                    <div class="btn-row">
+                        <button type="submit" class="btn btn-primary">更新</button>
+                        <span class="hint-kbd">Ctrl + Enter</span>
+                        <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ selected_passage.id }}">リーダーで開く</a>
+                    </div>
+                </form>
+
+                <hr style="border:none; border-top:1px solid var(--border); margin:1.25rem 0;">
+                <form method="post" onsubmit="return confirm('この文章を削除しますか？');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_passage">
+                    <input type="hidden" name="book" value="{{ selected_book.id }}">
+                    <input type="hidden" name="chapter" value="{{ selected_chapter.id }}">
+                    <input type="hidden" name="passage" value="{{ selected_passage.id }}">
+                    <button type="submit" class="btn btn-danger btn-sm">この文章を削除</button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
+{% endif %}
+{% endblock %}

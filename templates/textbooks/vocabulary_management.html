@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}新出単語管理 | 読解教材管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📝 新出単語管理</h1>
+    <p class="page-caption">文章と単語・語義・品詞の紐付けを行います。</p>
+</div>
+
+{% if not books %}
+    <div class="alert alert-warning">参考書を先に登録してください。</div>
+{% elif not chapters %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=False %}
+    <div class="alert alert-warning">章が登録されていません。</div>
+{% elif not passages %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True %}
+    <div class="alert alert-warning">読解文章が登録されていません。</div>
+{% else %}
+    {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True %}
+
+    <section class="card">
+        <h2 class="card-title">登録済み新出単語（{{ linked_words|length }}件）</h2>
+        {% if linked_words %}
+            {% for pv in linked_words %}
+                <details class="accordion">
+                    <summary>
+                        <span>{{ pv.vocabulary.word }}{% if pv.vocabulary_meaning %} / {{ pv.vocabulary_meaning.meaning }}{% endif %}</span>
+                        {% if pv.vocabulary_meaning and pv.vocabulary_meaning.part_of_speech %}
+                            <span class="badge">{{ pv.vocabulary_meaning.part_of_speech }}</span>
+                        {% endif %}
+                    </summary>
+                    <p class="muted" style="margin-top:0;">
+                        読み：{{ pv.vocabulary.reading|default:"-" }}<br>
+                        品詞：{{ pv.vocabulary_meaning.part_of_speech|default:"-" }}<br>
+                        本文中の表記：{{ pv.display_form|default:"-" }}<br>
+                        補足：{{ pv.note|default:"-" }}
+                    </p>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="unlink_word">
+                        <input type="hidden" name="book" value="{{ selected_book.id }}">
+                        <input type="hidden" name="chapter" value="{{ selected_chapter.id }}">
+                        <input type="hidden" name="passage" value="{{ selected_passage.id }}">
+                        <input type="hidden" name="link_id" value="{{ pv.id }}">
+                        <button type="submit" class="btn btn-danger btn-sm">この文章から紐付けを解除</button>
+                    </form>
+                </details>
+            {% endfor %}
+        {% else %}
+            <p class="muted">この文章にはまだ単語が登録されていません。</p>
+        {% endif %}
+    </section>
+
+    <section class="card" data-tabs>
+        <div class="tabs">
+            <button type="button" class="tab-btn active" data-tab-target="link-existing">既存単語を紐付け</button>
+            <button type="button" class="tab-btn" data-tab-target="create-new">新しい単語を登録</button>
+        </div>
+
+        <div class="tab-panel active" data-tab-panel="link-existing">
+            {% if not existing_words %}
+                <p class="muted">登録済み単語がありません。</p>
+            {% else %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="link_existing">
+                    <input type="hidden" name="book" value="{{ selected_book.id }}">
+                    <input type="hidden" name="chapter" value="{{ selected_chapter.id }}">
+                    <input type="hidden" name="passage" value="{{ selected_passage.id }}">
+
+                    <div class="form-group">
+                        <label>単語を選択</label>
+                        <select name="vocabulary_id" required>
+                            {% for w in existing_words %}
+                                <option value="{{ w.id }}">{{ w.word }} / {{ w.reading|default:"" }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>本文中の表記</label>
+                            <input type="text" name="display_form">
+                        </div>
+                        <div class="form-group">
+                            <label>この文章での意味</label>
+                            <input type="text" name="meaning">
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="form-group">
+                            <label>品詞</label>
+                            <input type="text" name="part_of_speech" placeholder="動詞、名詞、形容詞など">
+                        </div>
+                        <div class="form-group">
+                            <label>表示順</label>
+                            <input type="number" name="sort_order" min="0" value="{{ next_sort_order }}">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>補足</label>
+                        <textarea name="note" rows="2"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">文章に追加</button>
+                </form>
+            {% endif %}
+        </div>
+
+        <div class="tab-panel" data-tab-panel="create-new">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_and_link">
+                <input type="hidden" name="book" value="{{ selected_book.id }}">
+                <input type="hidden" name="chapter" value="{{ selected_chapter.id }}">
+                <input type="hidden" name="passage" value="{{ selected_passage.id }}">
+
+                <div class="grid-3">
+                    <div class="form-group">
+                        <label>見出し語</label>
+                        <input type="text" name="word" required>
+                    </div>
+                    <div class="form-group">
+                        <label>読み・発音</label>
+                        <input type="text" name="reading">
+                    </div>
+                    <div class="form-group">
+                        <label>品詞</label>
+                        <input type="text" name="part_of_speech" placeholder="動詞、名詞、形容詞など">
+                    </div>
+                </div>
+                <div class="grid-3">
+                    <div class="form-group">
+                        <label>本文中の表記</label>
+                        <input type="text" name="display_form">
+                    </div>
+                    <div class="form-group">
+                        <label>この文章での意味</label>
+                        <input type="text" name="meaning">
+                    </div>
+                    <div class="form-group">
+                        <label>表示順</label>
+                        <input type="number" name="sort_order" min="0" value="{{ next_sort_order }}">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>補足</label>
+                    <textarea name="note" rows="2"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">単語を登録・紐付け</button>
+            </form>
+        </div>
+    </section>
+{% endif %}
+{% endblock %}
