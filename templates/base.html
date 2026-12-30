@@ -9,51 +9,59 @@
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
-<div class="app-shell">
+<div class="app-shell" id="app-shell">
+    <script>
+        if (localStorage.getItem("ltm_sidebar_collapsed") === "1") {
+            document.getElementById("app-shell").classList.add("sidebar-collapsed");
+        }
+    </script>
     <header class="mobile-topbar">
-        <strong>📚 読解教材管理</strong>
-        <button type="button" class="btn btn-sm" id="sidebar-toggle">☰ メニュー</button>
+        <strong>読解教材管理</strong>
+        <button type="button" class="btn btn-sm" id="sidebar-toggle">メニュー</button>
     </header>
 
     <aside class="sidebar" id="app-sidebar">
         <div class="brand">
-            <div class="brand-icon">📚</div>
             <div>
                 <div class="brand-title">読解教材管理</div>
                 <div class="brand-sub">Language Textbooks</div>
             </div>
+            <button type="button" class="btn btn-sm" id="sidebar-collapse-btn" title="サイドメニューを折りたたむ">閉じる</button>
         </div>
 
         <nav class="nav-list">
             <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{% url 'textbooks:dashboard' %}">
-                🏠 ダッシュボード
+                ダッシュボード
             </a>
             <a class="nav-link {% if active_nav == 'books' %}active{% endif %}" href="{% url 'textbooks:book_management' %}">
-                📚 参考書・章管理
+                参考書・章管理
             </a>
             <a class="nav-link {% if active_nav == 'passages' %}active{% endif %}" href="{% url 'textbooks:passage_management' %}">
-                📖 読解文章管理
+                読解文章管理
             </a>
             <a class="nav-link {% if active_nav == 'vocabulary' %}active{% endif %}" href="{% url 'textbooks:vocabulary_management' %}">
-                📝 新出単語管理
+                新出単語管理
             </a>
             <a class="nav-link {% if active_nav == 'search' %}active{% endif %}" href="{% url 'textbooks:search' %}">
-                🔍 教材検索
+                教材検索
             </a>
             <a class="nav-link {% if active_nav == 'reader' %}active{% endif %}" href="{% url 'textbooks:reader' %}">
-                👓 読解リーダー
+                読解リーダー
             </a>
             <a class="nav-link {% if active_nav == 'translation' %}active{% endif %}" href="{% url 'textbooks:translation' %}">
-                🌐 日本語訳の生成
+                日本語訳の生成
             </a>
         </nav>
 
         <div class="sidebar-footer">
-            <a href="/admin/" style="color: var(--text-muted);">⚙️ Django Admin</a>
+            <a href="/admin/">管理画面 (Admin)</a>
         </div>
     </aside>
 
     <div class="main-wrap">
+        <div class="desktop-expand-bar">
+            <button type="button" class="btn btn-sm" id="sidebar-expand-btn" title="サイドメニューを開く">メニュー</button>
+        </div>
         <main class="main-content">
             {% if messages %}
                 <div class="alerts">

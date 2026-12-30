@@ -12,12 +12,31 @@ function autoLineBreak(text) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    // Mobile sidebar toggle
+    const appShell = document.getElementById("app-shell");
     const toggleBtn = document.getElementById("sidebar-toggle");
     const sidebar = document.getElementById("app-sidebar");
+    const collapseBtn = document.getElementById("sidebar-collapse-btn");
+    const expandBtn = document.getElementById("sidebar-expand-btn");
+
+    // Mobile sidebar toggle
     if (toggleBtn && sidebar) {
         toggleBtn.addEventListener("click", () => {
             sidebar.classList.toggle("open");
+        });
+    }
+
+    // Desktop sidebar collapse/expand with persistence
+    if (appShell && collapseBtn) {
+        collapseBtn.addEventListener("click", () => {
+            appShell.classList.add("sidebar-collapsed");
+            localStorage.setItem("ltm_sidebar_collapsed", "1");
+        });
+    }
+
+    if (appShell && expandBtn) {
+        expandBtn.addEventListener("click", () => {
+            appShell.classList.remove("sidebar-collapsed");
+            localStorage.setItem("ltm_sidebar_collapsed", "0");
         });
     }
 

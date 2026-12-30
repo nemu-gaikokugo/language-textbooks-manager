@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="page-header">
-    <h1>👓 読解リーダー</h1>
+    <h1>読解リーダー</h1>
     <p class="page-caption">登録した文章を読みながら、ハイライト確認と未知語の選択登録ができます。</p>
 </div>
 
@@ -19,7 +19,7 @@
 {% else %}
     {% include "textbooks/partials/hierarchy_selector.html" with include_passage=True passage_label="文章" %}
 
-    <div class="card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.9rem 1.25rem;">
+    <div class="card" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem; padding:0 0 1.25rem;">
         <div>
             <span class="muted">
                 {{ selected_book.title }} / 第{{ selected_chapter.chapter_number }}章 / 文章 {{ selected_passage.passage_number }}
@@ -31,10 +31,10 @@
                 日本語訳を表示する
             </label>
             {% if prev_passage %}
-                <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ prev_passage.id }}{% if show_translation %}&show_translation=1{% endif %}">← 前の文章</a>
+                <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ prev_passage.id }}{% if show_translation %}&show_translation=1{% endif %}">前の文章</a>
             {% endif %}
             {% if next_passage %}
-                <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ next_passage.id }}{% if show_translation %}&show_translation=1{% endif %}">次の文章 →</a>
+                <a class="btn btn-sm" href="{% url 'textbooks:reader' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ next_passage.id }}{% if show_translation %}&show_translation=1{% endif %}">次の文章</a>
             {% endif %}
             <a class="btn btn-sm" href="{% url 'textbooks:passage_management' %}?book={{ selected_book.id }}&chapter={{ selected_chapter.id }}&passage={{ selected_passage.id }}&tab=edit">編集</a>
         </div>
@@ -62,7 +62,7 @@
                     <div class="muted js-note" style="margin-top:0.25rem;{% if not item.note %} display:none;{% endif %}">補足：{{ item.note }}</div>
 
                     <details class="accordion" style="margin-top:0.75rem; margin-bottom:0;">
-                        <summary>✏️ 編集</summary>
+                        <summary>編集</summary>
                         <form class="js-vocab-edit-form" data-pv-id="{{ item.passage_vocabulary_id }}">
                             <div class="form-group">
                                 <label>単語</label>

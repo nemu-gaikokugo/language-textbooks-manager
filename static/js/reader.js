@@ -196,7 +196,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="js-meaning" style="${item.meaning ? "margin-top:0.35rem;" : "display:none;"}"></div>
             <div class="muted js-note" style="${item.note ? "margin-top:0.25rem;" : "display:none;"}"></div>
             <details class="accordion" style="margin-top:0.75rem; margin-bottom:0;">
-                <summary>✏️ 編集</summary>
+                <summary>編集</summary>
                 <form class="js-vocab-edit-form" data-pv-id="${item.passage_vocabulary_id}">
                     <div class="form-group"><label>単語</label><input type="text" name="word" required></div>
                     <div class="form-group"><label>表示形</label><input type="text" name="display_form"></div>
