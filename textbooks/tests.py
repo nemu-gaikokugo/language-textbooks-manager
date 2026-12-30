@@ -179,6 +179,85 @@ class TextbooksWorkflowTests(TestCase):
         pv.refresh_from_db()
         self.assertEqual(pv.vocabulary_meaning.anki_note.note_id, note_id_before)
 
+    def test_update_vocab_spelling_when_shared_or_target_exists(self):
+        passage2 = Passage.objects.create(
+            chapter=self.chapter,
+            passage_number=2,
+            title="文章2",
+            body="သရက် ပါ။",
+            sort_order=2,
+        )
+        add1 = self.client.post(
+            reverse("textbooks:api_reader_add_word", args=[self.passage.id]),
+            data=json.dumps({"word": "သရက်"}),
+            content_type="application/json",
+        )
+        add2 = self.client.post(
+            reverse("textbooks:api_reader_add_word", args=[passage2.id]),
+            data=json.dumps({"word": "သရက်"}),
+            content_type="application/json",
+        )
+        pv1_id = add1.json()["item"]["passage_vocabulary_id"]
+        pv2_id = add2.json()["item"]["passage_vocabulary_id"]
+
+        # 1) Change spelling in passage 1 from shared 'သရက်' -> 'သရက်သီး'
+        res1 = self.client.post(
+            reverse("textbooks:api_reader_update_vocab", args=[pv1_id]),
+            data=json.dumps(
+                {
+                    "word": "သရက်သီး",
+                    "display_form": "သရက်",
+                    "reading": "thayet-thi",
+                    "part_of_speech": "名詞",
+                    "meaning": "マンゴーの実",
+                    "note": "",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(res1.status_code, 200)
+        pv1 = PassageVocabulary.objects.get(id=pv1_id)
+        pv2 = PassageVocabulary.objects.get(id=pv2_id)
+        self.assertEqual(pv1.vocabulary.word, "သရက်သီး")
+        self.assertEqual(pv2.vocabulary.word, "သရက်")  # untouched!
+
+        # 2) Change spelling in passage 2 to existing 'သရက်သီး' -> re-links cleanly without IntegrityError
+        res2 = self.client.post(
+            reverse("textbooks:api_reader_update_vocab", args=[pv2_id]),
+            data=json.dumps(
+                {
+                    "word": "သရက်သီး",
+                    "display_form": "သရက်",
+                    "reading": "",
+                    "part_of_speech": "名詞",
+                    "meaning": "マンゴーの実",
+                    "note": "",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(res2.status_code, 200)
+        pv2.refresh_from_db()
+        self.assertEqual(pv2.vocabulary_id, pv1.vocabulary_id)
+        self.assertEqual(pv2.vocabulary_meaning_id, pv1.vocabulary_meaning_id)
+        # Unused orphan 'သရက်' (with no meanings/links) was cleaned up
+        self.assertFalse(Vocabulary.objects.filter(language_code="my", word="သရက်").exists())
+
+        # 3) If another word in same passage tries to rename to already-linked 'သရက်သီး', returns 400 cleanly
+        add3 = self.client.post(
+            reverse("textbooks:api_reader_add_word", args=[self.passage.id]),
+            data=json.dumps({"word": "ပင်"}),
+            content_type="application/json",
+        )
+        pv3_id = add3.json()["item"]["passage_vocabulary_id"]
+        res3 = self.client.post(
+            reverse("textbooks:api_reader_update_vocab", args=[pv3_id]),
+            data=json.dumps({"word": "သရက်သီး"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res3.status_code, 400)
+        self.assertFalse(res3.json()["ok"])
+
     def test_search_and_anki_export_with_reading_column(self):
         vocab = Vocabulary.objects.create(language_code="my", word="သရက်", reading="thayet")
         meaning = VocabularyMeaning.objects.create(

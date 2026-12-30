@@ -95,7 +95,11 @@ def update_passage_vocabulary_entry(
     meaning_text="",
     note="",
 ):
-    """文章に紐付いた単語・語義・補足情報を更新する（意味が同じならNoteIDを維持）。"""
+    """文章に紐付いた単語・語義・補足情報を更新する。
+
+    綴りが変更された場合は、他文章との共有や既存単語との重複を考慮して
+    Vocabularyとの紐付けを切り替える（単独利用かつ未登録語の場合はそのまま改名しNoteIDを維持する）。
+    """
     cleaned_word = (word_text or "").strip()
     if not cleaned_word:
         raise ValueError("単語を入力してください。")
@@ -107,17 +111,63 @@ def update_passage_vocabulary_entry(
     cleaned_note = (note or "").strip()
 
     with transaction.atomic():
-        vocab = pv.vocabulary
-        vocab.word = cleaned_word
-        vocab.reading = cleaned_reading
-        vocab.save(update_fields=["word", "reading"])
+        old_vocab = pv.vocabulary
+        word_changed = cleaned_word != old_vocab.word
+
+        if not word_changed:
+            old_vocab.reading = cleaned_reading
+            old_vocab.save(update_fields=["reading"])
+            target_vocab = old_vocab
+        else:
+            existing_target = Vocabulary.objects.filter(
+                language_code=old_vocab.language_code,
+                word=cleaned_word,
+            ).first()
+
+            if existing_target is not None:
+                already_linked = (
+                    PassageVocabulary.objects.filter(
+                        passage=pv.passage,
+                        vocabulary=existing_target,
+                    )
+                    .exclude(id=pv.id)
+                    .exists()
+                )
+                if already_linked:
+                    raise ValueError(f"「{cleaned_word}」は既にこの文章に登録されています。")
+
+                target_vocab = existing_target
+                if not (target_vocab.reading or "").strip() and cleaned_reading:
+                    target_vocab.reading = cleaned_reading
+                    target_vocab.save(update_fields=["reading"])
+            else:
+                is_shared = (
+                    PassageVocabulary.objects.filter(vocabulary=old_vocab)
+                    .exclude(id=pv.id)
+                    .exists()
+                )
+                if is_shared:
+                    target_vocab = Vocabulary.objects.create(
+                        language_code=old_vocab.language_code,
+                        word=cleaned_word,
+                        reading=cleaned_reading,
+                    )
+                else:
+                    old_vocab.word = cleaned_word
+                    old_vocab.reading = cleaned_reading
+                    old_vocab.save(update_fields=["word", "reading"])
+                    target_vocab = old_vocab
 
         target_meaning = None
         current_meaning = pv.vocabulary_meaning
-        if current_meaning is not None and cleaned_meaning == current_meaning.meaning.strip():
+        if (
+            target_vocab.id == old_vocab.id
+            and current_meaning is not None
+            and cleaned_meaning == current_meaning.meaning.strip()
+        ):
             duplicate = (
                 VocabularyMeaning.objects.filter(
-                    vocabulary=vocab,
+                    vocabulary=target_vocab,
                     meaning=cleaned_meaning,
                     part_of_speech=cleaned_pos,
                 )
@@ -133,13 +183,30 @@ def update_passage_vocabulary_entry(
 
         if target_meaning is None:
             target_meaning = get_or_create_vocabulary_meaning(
-                vocab,
+                target_vocab,
                 cleaned_meaning,
                 cleaned_pos,
             )
 
+        pv.vocabulary = target_vocab
         pv.display_form = cleaned_display
         pv.vocabulary_meaning = target_meaning
         pv.note = cleaned_note
-        pv.save(update_fields=["display_form", "vocabulary_meaning", "note"])
+        pv.save(
+            update_fields=[
+                "vocabulary",
+                "display_form",
+                "vocabulary_meaning",
+                "note",
+            ]
+        )
+
+        # 旧単語が他文章からも語義からも参照されなくなった不要データなら整理する
+        if (
+            old_vocab.id != target_vocab.id
+            and not old_vocab.passage_vocabularies.exists()
+            and not old_vocab.meanings.exists()
+        ):
+            old_vocab.delete()
+
         return pv
